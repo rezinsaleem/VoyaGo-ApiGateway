@@ -4,11 +4,16 @@ import { AuthService } from '../grpc/auth.client';
 import jwt from 'jsonwebtoken';
 import { Tokens } from '../interfaces/interface';
 import { env } from '../config/env';
-import { grpcCall } from '../grpc/call';
+import { status as GrpcStatus } from '@grpc/grpc-js';
+import { GrpcCallError, grpcCall } from '../grpc/call';
+import { ChatService } from '../grpc/chat.client';
+import { UserService } from '../grpc/user.client';
+import { ChatMessage } from '../modules/chat/controller';
+
+type Ack = (response: { ok: boolean; message?: ChatMessage; error?: string }) => void;
 
 class SocketService {
   private io: SocketIOServer;
-  private socketMap: Map<string, any>;
 
   constructor(server: HttpServer) {
     this.io = new SocketIOServer(server, {
@@ -17,7 +22,6 @@ class SocketService {
         methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
       },
     });
-    this.socketMap = new Map();
     this.io.use(this.authenticateSocket.bind(this));
     this.initializeSocketEvents();
   }
@@ -62,34 +66,96 @@ class SocketService {
     }
   }
 
+  /** Sliding-window limit per socket: at most MAX_EVENTS chat events per WINDOW_MS. */
+  private allowEvent(socket: Socket): boolean {
+    const now = Date.now();
+    const recent: number[] = (socket.data.eventTimes ?? []).filter(
+      (t: number) => now - t < SocketService.WINDOW_MS,
+    );
+    if (recent.length >= SocketService.MAX_EVENTS) {
+      socket.data.eventTimes = recent;
+      return false;
+    }
+    recent.push(now);
+    socket.data.eventTimes = recent;
+    return true;
+  }
+
+  private static readonly WINDOW_MS = 10_000;
+  private static readonly MAX_EVENTS = 20;
+
+  private static room(userId: string): string {
+    return `user:${userId}`;
+  }
+
   private initializeSocketEvents(): void {
     this.io.on('connection', (socket: Socket) => {
-      console.log(`Client connected: ${socket.id}`);
+      const userId: string = socket.data.userId;
+      // One room per user: every open tab/device of that user receives their events.
+      socket.join(SocketService.room(userId));
       socket.emit('authenticated', { message: 'You are authenticated' });
       if (socket.data.newTokens) socket.emit('newTokens', socket.data.newTokens);
 
-      // The payload is ignored: the user is whoever authenticated this socket.
-      socket.on('join_chat', () => {
-        this.socketMap.set(socket.data.userId, socket.id);
-      });
-      
+      /**
+       * send_message { to, text }  ->  ack({ ok, message } | { ok: false, error })
+       * Persisted by the Chat Service first, then pushed to both participants.
+       */
+      socket.on('send_message', async (payload: { to?: string; text?: string }, ack?: Ack) => {
+        const reply: Ack = typeof ack === 'function' ? ack : () => undefined;
+        if (!this.allowEvent(socket)) return reply({ ok: false, error: 'You are sending messages too fast' });
 
-      socket.on('message', (msg: string) => {
-        console.log(`Received message: ${msg}`);
-        // Handle received message here, e.g., save to database or broadcast
-        this.io.emit('message', msg); // Broadcast to all clients
-      });
+        const to = String(payload?.to ?? '');
+        try {
+          const recipient = await grpcCall<{ _id: string; accountStatus?: string }>(
+            UserService,
+            'GetUser',
+            { id: to },
+          );
+          if (!recipient?._id) return reply({ ok: false, error: 'Recipient not found' });
 
-      socket.on('disconnect', () => {
-        console.log(`Client disconnected: ${socket.id}`);
-        if (this.socketMap.get(socket.data.userId) === socket.id) {
-          this.socketMap.delete(socket.data.userId);
+          const message = await grpcCall<ChatMessage>(ChatService, 'SendMessage', {
+            senderId: userId,
+            receiverId: to,
+            text: payload?.text ?? '',
+          });
+          this.io.to(SocketService.room(to)).to(SocketService.room(userId)).emit('new_message', message);
+          reply({ ok: true, message });
+        } catch (err) {
+          const e = err as GrpcCallError;
+          if (e.code === GrpcStatus.INVALID_ARGUMENT) return reply({ ok: false, error: e.details });
+          console.error('send_message failed:', e.message);
+          reply({ ok: false, error: 'Message could not be sent' });
         }
       });
 
+      /** mark_read { from }: the user has read `from`'s messages; tell `from`. */
+      socket.on('mark_read', async (payload: { from?: string }) => {
+        const from = String(payload?.from ?? '');
+        if (!from || !this.allowEvent(socket)) return;
+        try {
+          const { updated } = await grpcCall<{ updated: number }>(ChatService, 'MarkRead', {
+            userId,
+            otherUserId: from,
+          });
+          if (updated > 0) {
+            this.io
+              .to(SocketService.room(from))
+              .emit('messages_read', { by: userId, at: new Date().toISOString() });
+          }
+        } catch (err) {
+          console.error('mark_read failed:', (err as Error).message);
+        }
+      });
+
+      /** typing { to }: relayed as-is, never stored. */
+      socket.on('typing', (payload: { to?: string }) => {
+        const to = String(payload?.to ?? '');
+        if (!to || !this.allowEvent(socket)) return;
+        this.io.to(SocketService.room(to)).emit('typing', { from: userId });
+      });
+
       socket.on('error', (error) => {
-        console.error('Socket error:', error);
-        socket.emit('error', { message: 'An error occurred with the socket connection' });
+        console.error('Socket error:', error.message);
       });
     });
   }

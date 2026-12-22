@@ -104,7 +104,8 @@ export default class rideController {
   searchRides = async (req: Request, res: Response) => {
     try {
       const result = await grpcCall<SearchRidesResponse>(RideService, 'SearchRides', req.body);
-      const rides = result?.rides ?? [];
+      // A driver searching shouldn't be offered their own rides.
+      const rides = (result?.rides ?? []).filter((ride) => ride.riderId !== req.user!.userId);
       if (rides.length === 0) return res.status(StatusCode.OK).json([]);
 
       const riderIds = [...new Set(rides.map((ride) => ride.riderId))];
