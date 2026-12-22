@@ -31,7 +31,7 @@ export const requestIdInterceptor: grpc.Interceptor = (options, nextCall) =>
  * Loads `<name>.proto` and returns a client for `<pkg>.<Service>` at `address`.
  * Typed as `any` until clients are generated from the protos (later phase).
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+
 export function createClient(
   protoFile: string,
   pkg: string,

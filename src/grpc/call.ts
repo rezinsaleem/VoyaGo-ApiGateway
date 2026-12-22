@@ -1,4 +1,6 @@
 import { status as GrpcStatus } from '@grpc/grpc-js';
+import { Request, Response } from 'express';
+import { logger } from '../observability/logger';
 
 const DEFAULT_TIMEOUT_MS = 5_000;
 
@@ -44,3 +46,43 @@ export function httpStatusFor(code: GrpcStatus | undefined): number {
       return 500;
   }
 }
+
+/**
+ * Sends a safe JSON error for a failed downstream call: the gRPC status picks the
+ * HTTP status, and only a service's own validation message (`details`) reaches the
+ * client; internals (addresses, stack, metadata) stay in the logs.
+ */
+export function sendGrpcError(res: Response, err: unknown, context: string): void {
+  const e = err as GrpcCallError;
+  const message = e?.message ?? String(err);
+  if (message.includes('is not configured')) {
+    // A third-party integration (payments, S3) has no keys in this environment.
+    res.status(503).json({ message });
+    return;
+  }
+  const status = httpStatusFor(e?.code);
+  if (status >= 500) logger.error(`${context}:`, err);
+  else logger.warn(`${context}: ${message}`);
+  res.status(status).json({
+    message:
+      status === 503
+        ? 'Service temporarily unavailable'
+        : status >= 500
+          ? 'Internal Server Error'
+          : e?.details || message,
+  });
+}
+
+/**
+ * Express handler for "call a service, return its answer": runs `call`, responds
+ * with `successStatus` and its result, or with sendGrpcError.
+ */
+export const relay =
+  (context: string, call: (req: Request) => Promise<unknown>, successStatus = 200) =>
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      res.status(successStatus).json(await call(req));
+    } catch (err) {
+      sendGrpcError(res, err, context);
+    }
+  };

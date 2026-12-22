@@ -141,6 +141,39 @@ describe('authenticate / requireSelf', () => {
     expect(JSON.stringify(res.body)).not.toContain('10.0.0.5');
   });
 
+  it('never sends raw gRPC errors to the browser', async () => {
+    fakes.user.handlers.LoginUser = () => {
+      throw Object.assign(new Error('14 UNAVAILABLE: connect ECONNREFUSED 10.0.0.7:50001'), {
+        code: status.UNAVAILABLE,
+        details: 'connect ECONNREFUSED 10.0.0.7:50001',
+        metadata: { internal: true },
+      });
+    };
+    const res = await request(app)
+      .post('/api/user/loginUser')
+      .send({ email: 'a@x.io', password: 'x' });
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({ message: 'Service temporarily unavailable' });
+  });
+
+  it("passes a service's validation message through as a 400", async () => {
+    fakes.user.handlers.SignupOtp = () => {
+      throw grpcError(status.INVALID_ARGUMENT, 'A valid email is required');
+    };
+    const res = await request(app).post('/api/user/signupOtp').send({ email: 'nope' });
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ message: 'A valid email is required' });
+  });
+
+  it('admin verification cannot be redirected to another user via the body', async () => {
+    fakes.user.handlers.userVerification = () => ({ message: 'success' });
+    await request(app)
+      .post(`/api/admin/user/${ALICE}/verification`)
+      .set(signedInAs('admin-1', 'admin'))
+      .send({ id: DRIVER, action: 'approve' });
+    expect(fakes.user.calls.find((c) => c.rpc === 'userVerification')?.request.id).toBe(ALICE);
+  });
+
   it("refuses to act on another user's account", async () => {
     const res = await request(app)
       .post(`/api/user/changePassword/${DRIVER}`)

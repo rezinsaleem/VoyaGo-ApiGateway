@@ -2,8 +2,7 @@ import { Request, Response } from 'express';
 import { StatusCode } from '../../interfaces/enum';
 import { ChatService } from '../../grpc/chat.client';
 import { UserService } from '../../grpc/user.client';
-import { GrpcCallError, grpcCall, httpStatusFor } from '../../grpc/call';
-import { logger } from '../../observability/logger';
+import { grpcCall, sendGrpcError } from '../../grpc/call';
 
 export interface ChatMessage {
   id: string;
@@ -24,16 +23,6 @@ interface UserSummary {
   _id: string;
   name: string;
   userImage: string;
-}
-
-function sendError(res: Response, err: unknown, context: string): void {
-  const grpcErr = err as GrpcCallError;
-  const status = httpStatusFor(grpcErr?.code);
-  if (status >= 500) logger.error(`${context}:`, grpcErr?.message);
-  res.status(status).json({
-    message:
-      status === 400 ? grpcErr.details : status >= 500 ? 'Internal Server Error' : grpcErr.message,
-  });
 }
 
 export default class chatController {
@@ -74,7 +63,7 @@ export default class chatController {
           })),
       );
     } catch (err) {
-      sendError(res, err, 'GetConversations failed');
+      sendGrpcError(res, err, 'GetConversations failed');
     }
   };
 
@@ -94,7 +83,7 @@ export default class chatController {
       );
       res.status(StatusCode.OK).json({ messages: page.messages ?? [], hasMore: page.hasMore });
     } catch (err) {
-      sendError(res, err, 'GetMessages failed');
+      sendGrpcError(res, err, 'GetMessages failed');
     }
   };
 }

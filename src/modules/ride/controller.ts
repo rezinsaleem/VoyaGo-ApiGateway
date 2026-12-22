@@ -3,9 +3,8 @@ import { StatusCode } from '../../interfaces/enum';
 import { SearchRidesResponse } from '../../interfaces/interface';
 import { UserService } from '../../grpc/user.client';
 import { RideService } from '../../grpc/ride.client';
-import { GrpcCallError, grpcCall, httpStatusFor } from '../../grpc/call';
+import { grpcCall, sendGrpcError } from '../../grpc/call';
 import { getRazorpay, isValidPaymentSignature, razorpayKeyId } from '../../services/razorpay';
-import { logger } from '../../observability/logger';
 
 interface Passenger {
   id: string;
@@ -50,17 +49,6 @@ const publicRiderProfile = (u?: UserRecord) =>
 const withoutPhones = (passengers: Passenger[] = []) =>
   passengers.map(({ id, name, image }) => ({ id, name, image }));
 
-function sendError(res: Response, err: unknown, context: string): void {
-  const message = (err as Error)?.message ?? String(err);
-  if (message.includes('is not configured')) {
-    res.status(StatusCode.ServiceUnavailable).json({ message });
-    return;
-  }
-  const status = httpStatusFor((err as GrpcCallError)?.code);
-  logger.error(`${context}:`, message);
-  res.status(status).json({ message: status >= 500 ? 'Internal Server Error' : message });
-}
-
 async function findRide(id: string): Promise<RideDetails | undefined> {
   const ride = await grpcCall<RideDetails>(RideService, 'GetRide', { id });
   // The Ride Service answers "not found" with an empty message rather than an error.
@@ -84,7 +72,7 @@ export default class rideController {
       const result = await grpcCall<{ message: string }>(RideService, 'PublishRide', rideData);
       res.status(StatusCode.Created).json(result);
     } catch (err) {
-      sendError(res, err, 'PublishRide failed');
+      sendGrpcError(res, err, 'PublishRide failed');
     }
   };
 
@@ -98,7 +86,7 @@ export default class rideController {
         passengers: isDriver ? ride.passengers : withoutPhones(ride.passengers),
       });
     } catch (err) {
-      sendError(res, err, 'GetRide failed');
+      sendGrpcError(res, err, 'GetRide failed');
     }
   };
 
@@ -125,7 +113,7 @@ export default class rideController {
         })),
       );
     } catch (err) {
-      sendError(res, err, 'SearchRides failed');
+      sendGrpcError(res, err, 'SearchRides failed');
     }
   };
 
@@ -164,7 +152,7 @@ export default class rideController {
         key: razorpayKeyId(),
       });
     } catch (err) {
-      sendError(res, err, 'Create payment order failed');
+      sendGrpcError(res, err, 'Create payment order failed');
     }
   };
 
@@ -215,7 +203,7 @@ export default class rideController {
       });
       res.status(StatusCode.OK).json(result);
     } catch (err) {
-      sendError(res, err, 'Payment confirmation failed');
+      sendGrpcError(res, err, 'Payment confirmation failed');
     }
   };
 
@@ -235,7 +223,7 @@ export default class rideController {
               : StatusCode.Conflict;
       res.status(status).json(result);
     } catch (err) {
-      sendError(res, err, 'CancelRide failed');
+      sendGrpcError(res, err, 'CancelRide failed');
     }
   };
 }

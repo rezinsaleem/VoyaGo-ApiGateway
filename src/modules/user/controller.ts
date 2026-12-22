@@ -1,218 +1,83 @@
-import { Request, Response } from 'express';
-import { StatusCode } from '../../interfaces/enum';
+import { Request } from 'express';
 import { UserService } from '../../grpc/user.client';
+import { grpcCall, relay } from '../../grpc/call';
+import { StatusCode } from '../../interfaces/enum';
 import { AuthResponse, UpdateUser } from '../../interfaces/interface';
 import uploadToS3 from '../../services/s3';
-import { logger } from '../../observability/logger';
 
+type Message = { message: string };
+
+const user = <T>(method: string, request: unknown) => grpcCall<T>(UserService, method, request);
+
+/**
+ * Public account endpoints answer 201 with a `message` the client switches on
+ * (e.g. 'Success', 'InvalidCredentials', 'UserExist'); transport failures map
+ * to HTTP errors via sendGrpcError.
+ */
 export default class userController {
-  signupOtp = async (req: Request, res: Response) => {
-    try {
-      UserService.SignupOtp(req.body, (err: any, result: { message: string }) => {
-        if (err) {
-          return res.status(StatusCode.BadRequest).json({ message: err });
-        } else {
-          return res.status(StatusCode.Created).json(result);
-        }
+  signupOtp = relay('SignupOtp', (req) => user<Message>('SignupOtp', req.body), StatusCode.Created);
+  resendOtp = relay('ResendOtp', (req) => user<Message>('ResendOtp', req.body), StatusCode.Created);
+  registerUser = relay(
+    'RegisterUser',
+    (req) => user<AuthResponse>('RegisterUser', req.body),
+    StatusCode.Created,
+  );
+  loginUser = relay(
+    'LoginUser',
+    (req) => user<AuthResponse>('LoginUser', req.body),
+    StatusCode.Created,
+  );
+  googleLoginUser = relay(
+    'GoogleLoginUser',
+    (req) => user<AuthResponse>('GoogleLoginUser', req.body),
+    StatusCode.Created,
+  );
+  forgotPassOtp = relay(
+    'ForgotPassOtp',
+    (req) => user<Message>('ForgotPassOtp', req.body),
+    StatusCode.Created,
+  );
+  otpVerify = relay('OtpVerify', (req) => user<Message>('OtpVerify', req.body), StatusCode.Created);
+  updatePassword = relay(
+    'UpdatePassword',
+    (req) => user<Message>('UpdatePassword', req.body),
+    StatusCode.Created,
+  );
+
+  isBlocked = relay('IsBlocked', (req) => user<Message>('IsBlocked', { id: req.params.id }));
+
+  // The routes below run after requireSelf: :id is the signed-in user.
+  changePassword = relay('ChangePassword', (req) =>
+    user<Message>('ChangePassword', {
+      id: req.params.id,
+      currentPassword: req.body?.currentPassword,
+      newPassword: req.body?.newPassword,
+    }),
+  );
+
+  updateUser = relay(
+    'UpdateUser',
+    async (req: Request) => {
+      const userImage = req.file ? await uploadToS3(req.file) : '';
+      return user<{ user: UpdateUser }>('UpdateUser', {
+        ...req.body,
+        userImage,
+        id: req.params.id,
       });
-    } catch (error) {
-      logger.error(error);
+    },
+    StatusCode.Created,
+  );
 
-      res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
-    }
-  };
-
-  resendOtp = async (req: Request, res: Response) => {
-    try {
-      UserService.ResendOtp(req.body, (err: any, result: { message: string }) => {
-        if (err) {
-          logger.error('Error in UserService:', err);
-          return res.status(StatusCode.BadRequest).json({ message: err });
-        }
-        return res.status(StatusCode.Created).json(result);
+  verifyUser = relay(
+    'VerifyUser',
+    async (req: Request) => {
+      const verifyDocument = req.file ? await uploadToS3(req.file) : '';
+      return user<{ message: string; isVerified: string }>('VerifyUser', {
+        ...req.body,
+        verifyDocument,
+        id: req.params.id,
       });
-    } catch (error) {
-      logger.error('Error in resendOtp API Gateway:', error);
-      res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
-    }
-  };
-
-  registerUser = async (req: Request, res: Response) => {
-    try {
-      UserService.RegisterUser(req.body, (err: any, result: AuthResponse) => {
-        if (err) {
-          res.status(StatusCode.BadRequest).json({ message: err });
-        } else {
-          res.status(StatusCode.Created).json(result);
-        }
-      });
-    } catch (error) {
-      logger.error(error);
-      res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
-    }
-  };
-
-  loginUser = (req: Request, res: Response) => {
-    try {
-      UserService.LoginUser(req.body, (err: any, result: AuthResponse) => {
-        if (err) {
-          res.status(StatusCode.BadRequest).json({ message: err });
-        } else {
-          res.status(StatusCode.Created).json(result);
-        }
-      });
-    } catch (error) {
-      logger.error(error);
-      res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
-    }
-  };
-
-  googleLoginUser = (req: Request, res: Response) => {
-    try {
-      UserService.GoogleLoginUser(req.body, (err: any, result: AuthResponse) => {
-        if (err) {
-          logger.error(err);
-          res.status(StatusCode.BadRequest).json({ message: err });
-        } else {
-          res.status(StatusCode.Created).json(result);
-        }
-      });
-    } catch (error) {
-      logger.error(error);
-      res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
-    }
-  };
-
-  updateUser = async (req: Request, res: Response) => {
-    try {
-      const files: Express.Multer.File | undefined = req.file;
-      let userImage = '';
-      if (files) {
-        userImage = await uploadToS3(files);
-      }
-      const { id } = req.params;
-      UserService.UpdateUser(
-        { ...req.body, userImage, id },
-        (err: any, result: { user: UpdateUser }) => {
-          if (err) {
-            res.status(StatusCode.BadRequest).json({ message: err });
-          } else {
-            res.status(StatusCode.Created).json(result);
-          }
-        },
-      );
-    } catch (error) {
-      logger.error(error);
-      res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
-    }
-  };
-
-  changePassword = async (req: Request, res: Response) => {
-    try {
-      const { id } = req.params;
-      const { currentPassword, newPassword } = req.body;
-      UserService.ChangePassword(
-        { id, currentPassword, newPassword },
-        (err: any, result: { message: string }) => {
-          if (err) {
-            return res.status(StatusCode.BadRequest).json({ message: err.message });
-          }
-          if (result) {
-            return res.status(StatusCode.OK).json(result);
-          }
-          return res.status(StatusCode.NotFound).json({ message: 'UserNotFound' });
-        },
-      );
-    } catch (error) {
-      logger.error(error);
-      res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
-    }
-  };
-
-  forgotPassOtp = async (req: Request, res: Response) => {
-    try {
-      UserService.ForgotPassOtp(req.body, (err: any, result: { message: string }) => {
-        if (err) {
-          res.status(StatusCode.BadRequest).json({ message: err });
-        } else {
-          res.status(StatusCode.Created).json(result);
-        }
-      });
-    } catch (error) {
-      logger.error(error);
-      res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
-    }
-  };
-
-  otpVerify = async (req: Request, res: Response) => {
-    try {
-      UserService.OtpVerify(req.body, (err: any, result: { message: string }) => {
-        if (err) {
-          res.status(StatusCode.BadRequest).json({ message: err });
-        } else {
-          res.status(StatusCode.Created).json(result);
-        }
-      });
-    } catch (error) {
-      logger.error(error);
-      res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
-    }
-  };
-
-  updatePassword = async (req: Request, res: Response) => {
-    try {
-      UserService.UpdatePassword(req.body, (err: any, result: { message: string }) => {
-        if (err) {
-          res.status(StatusCode.BadRequest).json({ message: err });
-        } else {
-          res.status(StatusCode.Created).json(result);
-        }
-      });
-    } catch (error) {
-      logger.error(error);
-      res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
-    }
-  };
-
-  isBlocked = async (req: Request, res: Response) => {
-    try {
-      const { id } = req.params;
-      UserService.IsBlocked({ id }, (err: any, result: { message: string }) => {
-        if (err) {
-          return res.status(StatusCode.BadRequest).json({ message: err.message });
-        }
-        if (result) {
-          return res.status(StatusCode.OK).json(result);
-        }
-        return res.status(StatusCode.NotFound).json({ message: 'UserNotFound' });
-      });
-    } catch (error) {
-      logger.error(error);
-      res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
-    }
-  };
-
-  verifyUser = async (req: Request, res: Response) => {
-    try {
-      const files: Express.Multer.File | undefined = req.file;
-      let verifyDocument = '';
-      if (files) {
-        verifyDocument = await uploadToS3(files);
-      }
-      const { id } = req.params;
-      UserService.VerifyUser(
-        { ...req.body, verifyDocument, id },
-        (err: any, result: { message: string; isVerified: string }) => {
-          if (err) {
-            res.status(StatusCode.BadRequest).json({ message: err });
-          } else {
-            res.status(StatusCode.Created).json(result);
-          }
-        },
-      );
-    } catch (error) {
-      logger.error(error);
-      res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
-    }
-  };
+    },
+    StatusCode.Created,
+  );
 }

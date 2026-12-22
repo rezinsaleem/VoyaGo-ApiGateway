@@ -1,116 +1,41 @@
-import { Request, Response } from 'express';
-import { StatusCode } from '../../interfaces/enum';
-import { UserService } from '../../grpc/user.client';
-import { AdminAuthResponse, Rides, User } from '../../interfaces/interface';
 import { RideService } from '../../grpc/ride.client';
+import { UserService } from '../../grpc/user.client';
+import { grpcCall, relay } from '../../grpc/call';
+import { StatusCode } from '../../interfaces/enum';
+import { AdminAuthResponse, Rides, User } from '../../interfaces/interface';
 import { logger } from '../../observability/logger';
 
+type Message = { message: string };
+
 export default class AdminController {
-  adminLogin = (req: Request, res: Response) => {
-    try {
-      UserService.AdminLogin(req.body, (err: any, result: AdminAuthResponse) => {
-        if (err) {
-          res.status(StatusCode.BadRequest).json({ message: err });
-        } else {
-          res.status(StatusCode.Created).json(result);
-        }
-      });
-    } catch (error) {
-      logger.error(error);
-      res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
-    }
-  };
+  adminLogin = relay(
+    'AdminLogin',
+    (req) => grpcCall<AdminAuthResponse>(UserService, 'AdminLogin', req.body),
+    StatusCode.Created,
+  );
 
-  getUsers = async (req: Request, res: Response) => {
-    try {
-      UserService.GetUsers({}, (err: any, result: { users: User[] }) => {
-        if (err) {
-          return res.status(StatusCode.BadRequest).json({ message: err.message });
-        }
-        if (result) {
-          return res.status(StatusCode.OK).json(result.users);
-        }
-        return res.status(StatusCode.NotFound).json({ message: 'NoUsersFound' });
-      });
-    } catch (error) {
-      logger.error(error);
-      res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
-    }
-  };
+  getUsers = relay('GetUsers', async () => {
+    const { users = [] } = await grpcCall<{ users?: User[] }>(UserService, 'GetUsers', {});
+    return users;
+  });
 
-  userBlock = async (req: Request, res: Response) => {
-    try {
-      const { id } = req.params;
-      const { accountStatus } = req.body;
-      logger.info({ targetUserId: id, accountStatus }, 'Admin changed account status');
-      UserService.BlockUser({ id, accountStatus }, (err: any, result: { message: string }) => {
-        if (err) {
-          logger.error(err);
-          return res.status(StatusCode.BadRequest).json({ message: err.message });
-        }
-        if (result) {
-          return res.status(StatusCode.OK).json(result);
-        }
-        return res.status(StatusCode.NotFound).json({ message: 'UserNotFound' });
-      });
-    } catch (error) {
-      logger.error(error);
-      res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
-    }
-  };
+  getUser = relay('GetUser', (req) =>
+    grpcCall<User>(UserService, 'GetUser', { id: req.params.id }),
+  );
 
-  getUser = async (req: Request, res: Response) => {
-    try {
-      const { id } = req.params;
-      UserService.GetUser({ id }, (err: any, result: { user: User }) => {
-        if (err) {
-          logger.error(err);
-          return res.status(StatusCode.BadRequest).json({ message: err.message });
-        }
-        if (result) {
-          return res.status(StatusCode.OK).json(result);
-        }
-        return res.status(StatusCode.NotFound).json({ message: 'UserNotFound' });
-      });
-    } catch (error) {
-      logger.error(error);
-      res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
-    }
-  };
+  userBlock = relay('BlockUser', (req) => {
+    const { accountStatus } = req.body ?? {};
+    logger.info({ targetUserId: req.params.id, accountStatus }, 'Admin changed account status');
+    return grpcCall<Message>(UserService, 'BlockUser', { id: req.params.id, accountStatus });
+  });
 
-  userVerification = async (req: Request, res: Response) => {
-    try {
-      const { id } = req.params;
-      UserService.userVerification({ id, ...req.body }, (err: any, result: { message: string }) => {
-        if (err) {
-          logger.error(err);
-          return res.status(StatusCode.BadRequest).json({ message: err.message });
-        }
-        if (result) {
-          return res.status(StatusCode.OK).json(result);
-        }
-        return res.status(StatusCode.NotFound).json({ message: 'UserNotFound' });
-      });
-    } catch (error) {
-      logger.error(error);
-      res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
-    }
-  };
+  // id comes last so a body field can't redirect the decision to another user.
+  userVerification = relay('UserVerification', (req) =>
+    grpcCall<Message>(UserService, 'userVerification', { ...req.body, id: req.params.id }),
+  );
 
-  getRides = async (req: Request, res: Response) => {
-    try {
-      RideService.GetRides({}, (err: any, result: { rides: Rides[] }) => {
-        if (err) {
-          return res.status(StatusCode.BadRequest).json({ message: err.message });
-        }
-        if (result) {
-          return res.status(StatusCode.OK).json(result.rides);
-        }
-        return res.status(StatusCode.NotFound).json({ message: 'NoRidesFound' });
-      });
-    } catch (error) {
-      logger.error(error);
-      res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
-    }
-  };
+  getRides = relay('GetRides', async () => {
+    const { rides = [] } = await grpcCall<{ rides?: Rides[] }>(RideService, 'GetRides', {});
+    return rides;
+  });
 }

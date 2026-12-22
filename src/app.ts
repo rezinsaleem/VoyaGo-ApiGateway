@@ -89,7 +89,7 @@ class App {
     });
 
     // Last resort: JSON instead of Express's HTML error page, without internals.
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+
     this.app.use(
       (
         err: Error & { status?: number; type?: string },
