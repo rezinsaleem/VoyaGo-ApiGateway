@@ -6,6 +6,7 @@ const optional = z.preprocess((v) => (v === '' ? undefined : v), z.string().opti
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   PORT: z.coerce.number().int().positive().default(5000),
   CORS_ORIGIN: z.string().min(1).default('http://localhost:5173'),
 

@@ -5,6 +5,7 @@ import { UserService } from '../../grpc/user.client';
 import { RideService } from '../../grpc/ride.client';
 import { GrpcCallError, grpcCall, httpStatusFor } from '../../grpc/call';
 import { getRazorpay, isValidPaymentSignature, razorpayKeyId } from '../../services/razorpay';
+import { logger } from '../../observability/logger';
 
 interface Passenger {
   id: string;
@@ -56,7 +57,7 @@ function sendError(res: Response, err: unknown, context: string): void {
     return;
   }
   const status = httpStatusFor((err as GrpcCallError)?.code);
-  console.error(`${context}:`, message);
+  logger.error(`${context}:`, message);
   res.status(status).json({ message: status >= 500 ? 'Internal Server Error' : message });
 }
 

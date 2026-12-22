@@ -60,6 +60,8 @@ export interface CustomUser {
 }
 
 declare global {
+  // Augmenting Express's Request type requires the namespace form.
+  // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
       user?: CustomUser;

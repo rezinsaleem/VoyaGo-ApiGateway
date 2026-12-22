@@ -2,6 +2,7 @@ import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 import { v4 as uuidv4 } from 'uuid'; 
 import path from 'path'; 
 import { requireEnv } from '../config/env';
+import { logger } from '../observability/logger';
 
 let s3: S3Client | undefined;
 
@@ -38,8 +39,8 @@ async function uploadToS3(file: Express.Multer.File) {
     await getS3().send(command);
     return params.Key;
   } catch (error) {
-    console.error("Error uploading file to S3:", error);
-    throw new Error((error as Error).message);
+    logger.error("Error uploading file to S3:", error);
+    throw new Error((error as Error).message, { cause: error });
   }
 }
 

@@ -1,16 +1,17 @@
 import { env } from './config/env';
 import App from './app';
+import { logger } from './observability/logger';
 
 const app = new App();
 app.startServer(env.PORT);
 
 const shutdown = (signal: string) => {
-  console.log(`${signal} received, shutting down API-Gateway`);
+  logger.info(`${signal} received, shutting down API-Gateway`);
   app
     .stopServer()
     .then(() => process.exit(0))
     .catch((err) => {
-      console.error('Error during shutdown:', err);
+      logger.error('Error during shutdown:', err);
       process.exit(1);
     });
   // Don't hang forever on open keep-alive connections.

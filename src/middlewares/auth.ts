@@ -1,6 +1,8 @@
 import { NextFunction, Request, Response } from 'express';
 import { AuthService } from '../grpc/auth.client';
 import { GrpcCallError, grpcCall, httpStatusFor } from '../grpc/call';
+import { requestContext } from '../observability/context';
+import { logger } from '../observability/logger';
 
 type Role = 'user' | 'admin';
 
@@ -31,10 +33,12 @@ export const authenticate =
         { token, requiredRole },
       );
       req.user = { userId: result.user_id, role: result.role };
+      const ctx = requestContext.getStore();
+      if (ctx) ctx.userId = result.user_id;
       next();
     } catch (err) {
       const status = httpStatusFor((err as GrpcCallError).code);
-      if (status >= 500) console.error('Auth Service error:', (err as Error).message);
+      if (status >= 500) logger.error('Auth Service error:', (err as Error).message);
       res.status(status).json({
         success: false,
         message:

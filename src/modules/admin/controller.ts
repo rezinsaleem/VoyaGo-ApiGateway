@@ -3,6 +3,7 @@ import { StatusCode } from "../../interfaces/enum";
 import { UserService } from "../../grpc/user.client";
 import { AdminAuthResponse, Rides, User } from '../../interfaces/interface';
 import { RideService } from '../../grpc/ride.client';
+import { logger } from '../../observability/logger';
 
 
 export default class AdminController {
@@ -16,7 +17,7 @@ export default class AdminController {
         }
       });
     } catch (error) {
-      console.log(error);
+      logger.error(error);
       res
         .status(StatusCode.InternalServerError)
         .json({ message: 'Internal Server Error' });
@@ -35,7 +36,7 @@ export default class AdminController {
         return res.status(StatusCode.NotFound).json({ message: 'NoUsersFound' });
       });
     } catch (error) {
-      console.error(error);
+      logger.error(error);
       res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
     }
   };
@@ -44,10 +45,10 @@ export default class AdminController {
     try {
       const {id} = req.params
       const {accountStatus} = req.body
-      console.log(id , accountStatus)
+      logger.info({ targetUserId: id, accountStatus }, "Admin changed account status");
       UserService.BlockUser({id, accountStatus}, (err: any, result: { message: string}) => {
         if (err) {
-          console.log(err)
+          logger.error(err)
           return res.status(StatusCode.BadRequest).json({ message: err.message });
         }
         if (result) { 
@@ -56,7 +57,7 @@ export default class AdminController {
         return res.status(StatusCode.NotFound).json({ message: 'UserNotFound' });
       });
     } catch (error) {
-      console.error(error);
+      logger.error(error);
       res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
     }
   };
@@ -66,7 +67,7 @@ export default class AdminController {
       const {id} = req.params
       UserService.GetUser({id}, (err: any, result: { user: User}) => {
         if (err) {
-          console.log(err)
+          logger.error(err)
           return res.status(StatusCode.BadRequest).json({ message: err.message });
         }
         if (result) { 
@@ -75,7 +76,7 @@ export default class AdminController {
         return res.status(StatusCode.NotFound).json({ message: 'UserNotFound' });
       });
     } catch (error) {
-      console.error(error);
+      logger.error(error);
       res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
     }
   };
@@ -85,17 +86,16 @@ export default class AdminController {
       const {id} = req.params
       UserService.userVerification({id, ...req.body}, (err: any, result: { message: string}) => {
         if (err) {
-          console.log(err)
+          logger.error(err)
           return res.status(StatusCode.BadRequest).json({ message: err.message });
         }
         if (result) { 
-          console.log(result)
           return res.status(StatusCode.OK).json(result); 
         }
         return res.status(StatusCode.NotFound).json({ message: 'UserNotFound' });
       });
     } catch (error) {
-      console.error(error);
+      logger.error(error);
       res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
     }
   };
@@ -107,13 +107,12 @@ export default class AdminController {
           return res.status(StatusCode.BadRequest).json({ message: err.message });
         }
         if (result) { 
-          console.log(result.rides);
           return res.status(StatusCode.OK).json(result.rides); 
         }
         return res.status(StatusCode.NotFound).json({ message: 'NoRidesFound' });
       });
     } catch (error) {
-      console.error(error);
+      logger.error(error);
       res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
     }
   };

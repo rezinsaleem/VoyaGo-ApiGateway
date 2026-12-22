@@ -1,6 +1,7 @@
 import path from 'path';
 import * as grpc from '@grpc/grpc-js';
 import * as protoLoader from '@grpc/proto-loader';
+import { requestContext } from '../observability/context';
 
 // proto/ sits at the repo root, one level above both src/ and dist/.
 const PROTO_DIR = path.resolve(__dirname, '../../proto');
@@ -12,6 +13,19 @@ const loaderOptions: protoLoader.Options = {
   defaults: true,
   oneofs: true,
 };
+
+/**
+ * Forwards the current request id to the downstream service as `x-request-id`
+ * metadata, so its logs line up with the gateway's for the same user action.
+ */
+export const requestIdInterceptor: grpc.Interceptor = (options, nextCall) =>
+  new grpc.InterceptingCall(nextCall(options), {
+    start(metadata, listener, next) {
+      const ctx = requestContext.getStore();
+      if (ctx) metadata.set('x-request-id', ctx.requestId);
+      next(metadata, listener);
+    },
+  });
 
 /**
  * Loads `<name>.proto` and returns a client for `<pkg>.<Service>` at `address`.
@@ -26,5 +40,7 @@ export function createClient(protoFile: string, pkg: string, service: string, ad
   if (!ClientCtor) {
     throw new Error(`Service ${pkg}.${service} not found in ${protoFile}`);
   }
-  return new ClientCtor(address, grpc.credentials.createInsecure());
+  return new ClientCtor(address, grpc.credentials.createInsecure(), {
+    interceptors: [requestIdInterceptor],
+  });
 }

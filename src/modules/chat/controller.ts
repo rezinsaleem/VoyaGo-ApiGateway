@@ -3,6 +3,7 @@ import { StatusCode } from '../../interfaces/enum';
 import { ChatService } from '../../grpc/chat.client';
 import { UserService } from '../../grpc/user.client';
 import { GrpcCallError, grpcCall, httpStatusFor } from '../../grpc/call';
+import { logger } from '../../observability/logger';
 
 export interface ChatMessage {
   id: string;
@@ -28,7 +29,7 @@ interface UserSummary {
 function sendError(res: Response, err: unknown, context: string): void {
   const grpcErr = err as GrpcCallError;
   const status = httpStatusFor(grpcErr?.code);
-  if (status >= 500) console.error(`${context}:`, grpcErr?.message);
+  if (status >= 500) logger.error(`${context}:`, grpcErr?.message);
   res
     .status(status)
     .json({ message: status === 400 ? grpcErr.details : status >= 500 ? 'Internal Server Error' : grpcErr.message });

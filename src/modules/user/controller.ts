@@ -3,6 +3,7 @@ import { StatusCode } from "../../interfaces/enum";
 import { UserService } from "../../grpc/user.client";
 import { AuthResponse, UpdateUser } from "../../interfaces/interface";
 import uploadToS3 from "../../services/s3";
+import { logger } from '../../observability/logger';
 
 
 export default class userController {
@@ -20,7 +21,7 @@ export default class userController {
       );
       
     } catch (error) {
-      console.error(error);
+      logger.error(error);
 
       res
         .status(StatusCode.InternalServerError)
@@ -32,13 +33,13 @@ export default class userController {
     try {
         UserService.ResendOtp(req.body, (err: any, result: { message: string }) => {
             if (err) {
-                console.log("Error in UserService:", err);
+                logger.error("Error in UserService:", err);
                 return res.status(StatusCode.BadRequest).json({ message: err });
             }
             return res.status(StatusCode.Created).json(result);
         });
     } catch (error) {
-        console.log("Error in resendOtp API Gateway:", error);
+        logger.error("Error in resendOtp API Gateway:", error);
         res.status(StatusCode.InternalServerError).json({ message: "Internal Server Error" });
     }
 };
@@ -58,7 +59,7 @@ registerUser = async (req: Request, res: Response) => {
       }
     );
   } catch (error) {
-    console.log(error);
+    logger.error(error);
     res
       .status(StatusCode.InternalServerError)
       .json({ message: 'Internal Server Error' });
@@ -75,7 +76,7 @@ loginUser = (req: Request, res: Response) => {
       }
     });
   } catch (error) {
-    console.log(error);
+    logger.error(error);
     res
       .status(StatusCode.InternalServerError)
       .json({ message: 'Internal Server Error' });
@@ -88,7 +89,7 @@ googleLoginUser = (req: Request, res: Response) => {
       req.body,
       (err: any, result: AuthResponse) => {
         if (err) {
-          console.log(err);
+          logger.error(err);
           res.status(StatusCode.BadRequest).json({ message: err });
         } else {
           res.status(StatusCode.Created).json(result);
@@ -96,7 +97,7 @@ googleLoginUser = (req: Request, res: Response) => {
       }
     );
   } catch (error) {
-    console.log(error);
+    logger.error(error);
     res
       .status(StatusCode.InternalServerError)
       .json({ message: 'Internal Server Error' });
@@ -109,19 +110,17 @@ updateUser = async (req: Request, res: Response) => {
     let userImage = '';
     if (files) {
       userImage = await uploadToS3(files);
-      console.log(userImage);
     }
     const {id} = req.params
     UserService.UpdateUser({...req.body,userImage, id}, (err: any, result: {user: UpdateUser}) => {
       if (err) {
         res.status(StatusCode.BadRequest).json({ message: err });
       } else {
-        console.log(result);
         res.status(StatusCode.Created).json(result);
       }
     });
   } catch (error) {
-    console.log(error);
+    logger.error(error);
     res
       .status(StatusCode.InternalServerError)
       .json({ message: 'Internal Server Error' });
@@ -142,7 +141,7 @@ changePassword = async (req: Request, res: Response) => {
       return res.status(StatusCode.NotFound).json({ message: 'UserNotFound' });
     });
   } catch (error) {
-    console.error(error);
+    logger.error(error);
     res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
   }
 };
@@ -160,7 +159,7 @@ forgotPassOtp = async (req: Request, res: Response) => {
       }
     );
   } catch (error) {
-    console.log(error);
+    logger.error(error);
     res
       .status(StatusCode.InternalServerError)
       .json({ message: 'Internal Server Error' });
@@ -180,7 +179,7 @@ otpVerify = async (req: Request, res: Response) => {
       }
     );
   } catch (error) {
-    console.log(error);
+    logger.error(error);
     res
       .status(StatusCode.InternalServerError)
       .json({ message: 'Internal Server Error' });
@@ -200,7 +199,7 @@ updatePassword = async (req: Request, res: Response) => {
       }
     );
   } catch (error) {
-    console.log(error);
+    logger.error(error);
     res
       .status(StatusCode.InternalServerError)
       .json({ message: 'Internal Server Error' });
@@ -220,7 +219,7 @@ isBlocked = async (req: Request, res: Response) => {
       return res.status(StatusCode.NotFound).json({ message: 'UserNotFound' });
     });
   } catch (error) {
-    console.error(error);
+    logger.error(error);
     res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
   }
 };
@@ -241,7 +240,7 @@ verifyUser = async (req: Request, res: Response) => {
       }
     });
   } catch (error) {
-    console.log(error);
+    logger.error(error);
     res
       .status(StatusCode.InternalServerError)
       .json({ message: 'Internal Server Error' });

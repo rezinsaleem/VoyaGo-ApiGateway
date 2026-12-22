@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Server as HttpServer } from 'http';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import { AuthService } from '../grpc/auth.client';
@@ -9,6 +10,8 @@ import { GrpcCallError, grpcCall } from '../grpc/call';
 import { ChatService } from '../grpc/chat.client';
 import { UserService } from '../grpc/user.client';
 import { ChatMessage } from '../modules/chat/controller';
+import { requestContext } from '../observability/context';
+import { logger } from '../observability/logger';
 
 type Ack = (response: { ok: boolean; message?: ChatMessage; error?: string }) => void;
 
@@ -100,7 +103,7 @@ class SocketService {
        * send_message { to, text }  ->  ack({ ok, message } | { ok: false, error })
        * Persisted by the Chat Service first, then pushed to both participants.
        */
-      socket.on('send_message', async (payload: { to?: string; text?: string }, ack?: Ack) => {
+      socket.on('send_message', this.traced(userId, 'send_message', async (payload: { to?: string; text?: string }, ack?: Ack) => {
         const reply: Ack = typeof ack === 'function' ? ack : () => undefined;
         if (!this.allowEvent(socket)) return reply({ ok: false, error: 'You are sending messages too fast' });
 
@@ -123,13 +126,13 @@ class SocketService {
         } catch (err) {
           const e = err as GrpcCallError;
           if (e.code === GrpcStatus.INVALID_ARGUMENT) return reply({ ok: false, error: e.details });
-          console.error('send_message failed:', e.message);
+          logger.error('send_message failed:', e.message);
           reply({ ok: false, error: 'Message could not be sent' });
         }
-      });
+      }));
 
       /** mark_read { from }: the user has read `from`'s messages; tell `from`. */
-      socket.on('mark_read', async (payload: { from?: string }) => {
+      socket.on('mark_read', this.traced(userId, 'mark_read', async (payload: { from?: string }) => {
         const from = String(payload?.from ?? '');
         if (!from || !this.allowEvent(socket)) return;
         try {
@@ -143,9 +146,9 @@ class SocketService {
               .emit('messages_read', { by: userId, at: new Date().toISOString() });
           }
         } catch (err) {
-          console.error('mark_read failed:', (err as Error).message);
+          logger.error('mark_read failed:', (err as Error).message);
         }
-      });
+      }));
 
       /** typing { to }: relayed as-is, never stored. */
       socket.on('typing', (payload: { to?: string }) => {
@@ -155,9 +158,24 @@ class SocketService {
       });
 
       socket.on('error', (error) => {
-        console.error('Socket error:', error.message);
+        logger.error('Socket error:', error.message);
       });
     });
+  }
+
+  /**
+   * Runs a socket event handler in its own request context (fresh request id,
+   * the socket's user), so its logs and downstream gRPC calls can be traced.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private traced<A extends any[]>(userId: string, event: string, handler: (...args: A) => Promise<unknown>) {
+    return (...args: A): void => {
+      const requestId = randomUUID();
+      requestContext.run({ requestId, userId }, () => {
+        logger.debug({ event }, `socket ${event}`);
+        handler(...args).catch((err) => logger.error(`socket ${event} failed:`, err));
+      });
+    };
   }
 
   public close(): void {

@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { AuthService } from '../../grpc/auth.client';
 import { GrpcCallError, grpcCall, httpStatusFor } from '../../grpc/call';
 import { Tokens } from '../../interfaces/interface';
+import { logger } from '../../observability/logger';
 
 /** POST /api/auth/refresh  { token: <refresh token> }  ->  new access/refresh pair */
 export const refreshToken = async (req: Request, res: Response): Promise<void> => {
@@ -16,7 +17,7 @@ export const refreshToken = async (req: Request, res: Response): Promise<void> =
     res.status(200).json(tokens);
   } catch (err) {
     const status = httpStatusFor((err as GrpcCallError).code);
-    if (status >= 500) console.error('Refresh failed:', (err as Error).message);
+    if (status >= 500) logger.error('Refresh failed:', (err as Error).message);
     res
       .status(status === 403 ? 401 : status)
       .json({ success: false, message: 'Invalid refresh token' });
