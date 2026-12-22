@@ -73,7 +73,7 @@ export default class chatController {
     }
   };
 
-  /** GET /api/chat/messages?userId=<other user>&before=<ISO>&limit=<n> */
+  /** GET /api/chat/messages?userId=<other user>&before=<message id>&limit=<n> */
   getMessages = async (req: Request, res: Response): Promise<void> => {
     try {
       const { userId: otherUserId, before, limit } = req.query;
