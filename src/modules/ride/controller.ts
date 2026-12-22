@@ -1,227 +1,238 @@
-import { Request, Response } from "express";
-import { StatusCode } from "../../interfaces/enum";
-import { RidePlan,  SearchRidesResponse } from "../../interfaces/interface";
-import { UserService } from "../../grpc/user.client";
-import Razorpay from "razorpay";
-import { RideService } from "../../grpc/ride.client";
-import { requireEnv } from "../../config/env";
+import { Request, Response } from 'express';
+import { StatusCode } from '../../interfaces/enum';
+import { SearchRidesResponse } from '../../interfaces/interface';
+import { UserService } from '../../grpc/user.client';
+import { RideService } from '../../grpc/ride.client';
+import { GrpcCallError, grpcCall, httpStatusFor } from '../../grpc/call';
+import { getRazorpay, isValidPaymentSignature, razorpayKeyId } from '../../services/razorpay';
 
-interface LocationData {
-  address: string;
-  lat: number;
-  lng: number;
+interface Passenger {
+  id: string;
+  name: string;
+  phoneNumber?: string;
+  image?: string;
 }
 
-interface SearchRideParams {
-  date: string;
-  leavingFrom: LocationData;
-  goingTo: LocationData;
+interface RideDetails {
+  _id: string;
+  riderId: string;
+  status: string;
+  numSeats: number;
+  pricePerSeat: number;
+  passengers: Passenger[];
+  [key: string]: unknown;
 }
 
-export default class rideController{
+interface UserRecord {
+  message: string;
+  _id: string;
+  name: string;
+  email: string;
+  phoneNumber: string;
+  userImage: string;
+  isVerified: string;
+  [key: string]: unknown;
+}
 
+/** Fields of a driver shown to logged-in passengers; never ID documents or account status. */
+const publicRiderProfile = (u?: UserRecord) =>
+  u && {
+    _id: u._id,
+    name: u.name,
+    userImage: u.userImage,
+    isVerified: u.isVerified,
+    email: u.email,
+    phoneNumber: u.phoneNumber,
+  };
+
+/** Other passengers' phone numbers are only for the driver. */
+const withoutPhones = (passengers: Passenger[] = []) =>
+  passengers.map(({ id, name, image }) => ({ id, name, image }));
+
+function sendError(res: Response, err: unknown, context: string): void {
+  const message = (err as Error)?.message ?? String(err);
+  if (message.includes('is not configured')) {
+    res.status(StatusCode.ServiceUnavailable).json({ message });
+    return;
+  }
+  const status = httpStatusFor((err as GrpcCallError)?.code);
+  console.error(`${context}:`, message);
+  res.status(status).json({ message: status >= 500 ? 'Internal Server Error' : message });
+}
+
+async function findRide(id: string): Promise<RideDetails | undefined> {
+  const ride = await grpcCall<RideDetails>(RideService, 'GetRide', { id });
+  // The Ride Service answers "not found" with an empty message rather than an error.
+  return ride?._id ? ride : undefined;
+}
+
+async function findUser(id: string): Promise<UserRecord | undefined> {
+  const user = await grpcCall<UserRecord>(UserService, 'GetUser', { id });
+  return user?._id ? user : undefined;
+}
+
+export default class rideController {
   publishRide = async (req: Request, res: Response) => {
     try {
-      
-      const {rideData} = req.body;
-      console.log(rideData);
-      RideService.PublishRide(
-        rideData,
-        (err: any, result: { message: string }) => {
-          if (err) {
-            return res.status(StatusCode.BadRequest).json({ message: err });
-          } else {
-            return res.status(StatusCode.Created).json(result);
-          }
-        }
-        
+      const rideData = {
+        ...(req.body?.rideData ?? {}),
+        // The driver is whoever is signed in, never an id taken from the request body.
+        riderId: req.user!.userId,
+        status: 'available',
+      };
+      const result = await grpcCall<{ message: string }>(RideService, 'PublishRide', rideData);
+      res.status(StatusCode.Created).json(result);
+    } catch (err) {
+      sendError(res, err, 'PublishRide failed');
+    }
+  };
+
+  getRide = async (req: Request, res: Response) => {
+    try {
+      const ride = await findRide(req.params.id);
+      if (!ride) return res.status(StatusCode.NotFound).json({ message: 'RideNotFound' });
+      const isDriver = ride.riderId === req.user!.userId;
+      res.status(StatusCode.OK).json({
+        ...ride,
+        passengers: isDriver ? ride.passengers : withoutPhones(ride.passengers),
+      });
+    } catch (err) {
+      sendError(res, err, 'GetRide failed');
+    }
+  };
+
+  searchRides = async (req: Request, res: Response) => {
+    try {
+      const result = await grpcCall<SearchRidesResponse>(RideService, 'SearchRides', req.body);
+      const rides = result?.rides ?? [];
+      if (rides.length === 0) return res.status(StatusCode.OK).json([]);
+
+      const riderIds = [...new Set(rides.map((ride) => ride.riderId))];
+      const { users = [] } = await grpcCall<{ users: UserRecord[] }>(
+        UserService,
+        'GetUsersByRides',
+        { riderIds },
       );
-      
-    } catch (error) {
-      console.error(error);
+      const ridersById = new Map(users.map((u) => [u._id, u]));
 
-      res
-        .status(StatusCode.InternalServerError)
-        .json({ message: "Internal Server Error" });
+      res.status(StatusCode.OK).json(
+        rides.map((ride) => ({
+          ...ride,
+          passengers: withoutPhones(ride.passengers as unknown as Passenger[]),
+          riderDetails: publicRiderProfile(ridersById.get(ride.riderId)),
+        })),
+      );
+    } catch (err) {
+      sendError(res, err, 'SearchRides failed');
     }
   };
 
-  getRide  = async (req: Request, res: Response) => {
-    try {
-      const {id} = req.params
-      RideService.GetRide({id}, (err: any, result: { ride:RidePlan}) => {
-        if (err) {
-          console.log(err)
-          return res.status(StatusCode.BadRequest).json({ message: err.message });
-        }
-        if (result) { 
-          return res.status(StatusCode.OK).json(result); 
-        }
-        return res.status(StatusCode.NotFound).json({ message: 'RideNotFound' });
-      });
-    } catch (error) {
-      console.error(error);
-      res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
-    }
-  };
-
-   searchRides = async (req: Request, res: Response) => {
-    try {
-      const searchData = req.body; 
-  
-      await RideService.SearchRides(searchData, async (err: any, result: SearchRidesResponse) => {
-        if (err) {
-          console.error('SearchRides error:', err);
-          return res.status(StatusCode.BadRequest).json({ message: err.message });
-        }
-  
-        if (result && result.rides) {
-          if (result.rides.length === 0) {
-            console.log('No rides found, but returning empty array.');
-            return res.status(StatusCode.OK).json(result.rides); 
-          }
-  
-          console.log('Found Rides:', result.rides); // Log if there are rides found
-  
-          const riderIds = result.rides.map((ride: { riderId: any; }) => ride.riderId);
-          console.log('riderIds:', riderIds);
-  
-          const request = { riderIds: riderIds };
-          UserService.GetUsersByRides(request, (userErr: any, userResponse: any) => {
-            if (userErr) {
-              console.error('User Service Error:', userErr);
-              return res.status(StatusCode.BadRequest).json({ message: userErr.message });
-            }
-  
-            const ridesWithRiderDetails = result.rides.map((ride) => ({
-              ...ride,
-              riderDetails: userResponse.users.find((user: any) => user._id === ride.riderId),
-            }));
-  
-            console.log('Rides with Rider Details:', ridesWithRiderDetails);
-            return res.status(StatusCode.OK).json(ridesWithRiderDetails); // Return rides with rider details
-          });
-        } else {
-          // If no rides are present in the result, return an empty array
-          console.log('No rides found.');
-          return res.status(StatusCode.OK).json([]); // Return empty array
-        }
-      });
-    } catch (error) {
-      console.error('Unexpected error:', error);
-      res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
-    }
-  };
-
+  /**
+   * Step 1 of booking: create a Razorpay order. The amount comes from the ride's
+   * price on the server, never from the client.
+   */
   payment = async (req: Request, res: Response) => {
     try {
       const { id } = req.params;
-      const { amount, currency } = req.body;
-      const instance = new Razorpay({
-        key_id: requireEnv('RAZORPAY_KEY_ID', 'Payments'),
-        key_secret: requireEnv('RAZORPAY_KEY_SECRET', 'Payments'),
+      const passengerId = req.user!.userId;
+
+      const ride = await findRide(id);
+      if (!ride) return res.status(StatusCode.NotFound).json({ message: 'RideNotFound' });
+      if (ride.status !== 'available') {
+        return res.status(StatusCode.Conflict).json({ message: 'Ride is no longer available' });
+      }
+      if (ride.numSeats < 1) return res.status(StatusCode.Conflict).json({ message: 'Ride is full' });
+      if (ride.riderId === passengerId) {
+        return res.status(StatusCode.BadRequest).json({ message: "You can't book your own ride" });
+      }
+
+      const order = await getRazorpay().orders.create({
+        amount: Math.round(Number(ride.pricePerSeat) * 100), // paise
+        currency: 'INR',
+        receipt: `r_${id}_${Date.now().toString(36)}`, // Razorpay limit: 40 chars
+        // Bound to this ride and passenger; checked again in paymentSuccess.
+        notes: { rideId: id, passengerId },
       });
-      const options = {
-        amount:parseInt(amount, 10),
-        currency,
-        receipt: 'order_' + id,
-      };
-      const order = await instance.orders.create(options);
-      if (!order)
-        res
-          .status(StatusCode.InternalServerError)
-          .json({ message: 'Internal Server Error' });
-      res.json(order);
-    } catch (error) {
-      console.error(error);
-      res
-        .status(StatusCode.InternalServerError)
-        .json({ message: 'Internal Server Error' });
+
+      res.status(StatusCode.OK).json({
+        id: order.id,
+        amount: order.amount,
+        currency: order.currency,
+        key: razorpayKeyId(),
+      });
+    } catch (err) {
+      sendError(res, err, 'Create payment order failed');
     }
   };
 
+  /**
+   * Step 2 of booking: called with what Razorpay Checkout returned. The signature
+   * proves the payment is real; the order's notes prove it was for this ride and
+   * passenger; amount and people come from our own records, not the request.
+   */
   paymentSuccess = async (req: Request, res: Response) => {
     try {
       const { id } = req.params;
-      const {
-        amount,
-        paymentType,
+      const passengerId = req.user!.userId;
+      const { orderId, paymentId, signature } = req.body ?? {};
+
+      if (!isValidPaymentSignature(orderId, paymentId, signature)) {
+        return res.status(StatusCode.BadRequest).json({ message: 'Payment verification failed' });
+      }
+
+      const order = await getRazorpay().orders.fetch(orderId);
+      if (String(order.notes?.rideId) !== id || String(order.notes?.passengerId) !== passengerId) {
+        return res
+          .status(StatusCode.BadRequest)
+          .json({ message: 'Payment does not match this booking' });
+      }
+
+      const [ride, passenger] = await Promise.all([findRide(id), findUser(passengerId)]);
+      if (!ride) return res.status(StatusCode.NotFound).json({ message: 'RideNotFound' });
+      const rider = await findUser(ride.riderId);
+      if (!passenger || !rider) {
+        return res.status(StatusCode.NotFound).json({ message: 'UserNotFound' });
+      }
+
+      const result = await grpcCall<{ message: string }>(RideService, 'PaymentSuccess', {
+        id,
+        amount: Number(order.amount),
+        paymentType: 'onlinePayment',
         paymentId,
-        passengerName,
+        orderId,
         passengerId,
-        passengerPhone,
-        passengerImage,
-        passengerEmail,
-        riderId,
-        riderName,
-        riderEmail,
-        riderPhone,
-      } = req.body;
-  
-      // Call RideService.PaymentSuccess with a callback
-      RideService.PaymentSuccess(
-        {
-          paymentId,
-          id,
-          amount,
-          paymentType,
-          passengerName,
-          passengerId,
-          passengerPhone,
-          passengerImage,
-          passengerEmail,
-          riderId,
-          riderName,
-          riderEmail,
-          riderPhone,
-        },
-        (err: any, result: { message: string }) => {
-          if (err) {
-            // If there's an error, send a response and return to prevent further execution
-            return res
-              .status(StatusCode.BadRequest)
-              .json({ message: err.message });
-          }
-  
-          if (result) {
-            // If there's a successful result, send a response and return
-            return res.status(StatusCode.OK).json(result);
-          }
-  
-          // If neither err nor result is present, send a "Not Found" response
-          return res
-            .status(StatusCode.NotFound)
-            .json({ message: 'Ride Not Available' });
-        }
-      );
-    } catch (error) {
-      console.error(error);
-      // Catch block for any other unexpected errors
-      res
-        .status(StatusCode.InternalServerError)
-        .json({ message: 'Internal Server Error' });
+        passengerName: passenger.name,
+        passengerPhone: passenger.phoneNumber,
+        passengerImage: passenger.userImage,
+        passengerEmail: passenger.email,
+        riderId: rider._id,
+        riderName: rider.name,
+        riderEmail: rider.email,
+        riderPhone: rider.phoneNumber,
+      });
+      res.status(StatusCode.OK).json(result);
+    } catch (err) {
+      sendError(res, err, 'Payment confirmation failed');
     }
   };
 
   cancelRide = async (req: Request, res: Response) => {
     try {
-      const {id} = req.params;
-      console.log(id)
-      RideService.CancelRide({id}, (err: any, result: { message: string}) => {
-        if (err) {
-          console.log(err)
-          return res.status(StatusCode.BadRequest).json({ message: err.message });
-        }
-        if (result) { 
-          console.log(result,'vann');
-          return res.status(StatusCode.OK).json(result); 
-        }
-        return res.status(StatusCode.NotFound).json({ message: 'RideNotFound' });
+      const result = await grpcCall<{ message: string }>(RideService, 'CancelRide', {
+        id: req.params.id,
+        requesterId: req.user!.userId,
       });
-    } catch (error) {
-      console.error(error);
-      res.status(StatusCode.InternalServerError).json({ message: 'Internal Server Error' });
+      const status =
+        result.message === 'success'
+          ? StatusCode.OK
+          : result.message === 'Forbidden'
+            ? StatusCode.Forbidden
+            : result.message === 'Ride not found'
+              ? StatusCode.NotFound
+              : StatusCode.Conflict;
+      res.status(status).json(result);
+    } catch (err) {
+      sendError(res, err, 'CancelRide failed');
     }
   };
-  
 }

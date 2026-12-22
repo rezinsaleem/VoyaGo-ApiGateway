@@ -1,19 +1,19 @@
-import express, { Application } from 'express'
+import express, { Router } from 'express';
 import AdminController from './controller';
-import { isValidated } from '../auth/controller';
+import { authenticate } from '../../middlewares/auth';
+import { authLimiter } from '../../utils/rateLimit';
 
+const adminRoute: Router = express.Router();
 
-const adminRoute:Application=express()
+const controller = new AdminController();
+const admin = authenticate('admin');
 
-const controller = new AdminController()
+adminRoute.post('/adminLogin', authLimiter, controller.adminLogin);
+adminRoute.get('/getUsers', admin, controller.getUsers);
+adminRoute.put('/users/:id/block-unblock', admin, controller.userBlock);
+adminRoute.get('/getUser/:id', admin, controller.getUser);
+adminRoute.post('/user/:id/verification', admin, controller.userVerification);
 
-adminRoute.post('/adminLogin', controller.adminLogin);
-adminRoute.get('/getUsers',isValidated('admin'), controller.getUsers)
-adminRoute.put('/users/:id/block-unblock', isValidated('admin'), controller.userBlock)
-adminRoute.get('/getUser/:id', isValidated('admin'), controller.getUser)
-adminRoute.post('/user/:id/verification', isValidated('admin'), controller.userVerification)
-
-adminRoute.get('/getRides',isValidated('admin'), controller.getRides)
-
+adminRoute.get('/getRides', admin, controller.getRides);
 
 export default adminRoute;

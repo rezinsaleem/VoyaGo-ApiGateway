@@ -8,12 +8,8 @@ export default class chatController{
 
  getInboxUsers = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { userId } = req.query;
-
-    if (!userId) {
-     res.status(StatusCode.BadRequest).json({ error: "userId is required" });
-     return;
-    }
+    // Whose inbox comes from the token, not the query string.
+    const userId = req.user!.userId;
 
     ChatService.GetInboxUsers({ userId }, (err: any, result: any) => {
       if (err) {

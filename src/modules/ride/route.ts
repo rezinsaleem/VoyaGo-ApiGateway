@@ -1,19 +1,20 @@
-import express, { Application ,Request, Response } from 'express';
+import express, { Router } from 'express';
 import rideController from './controller';
-import { isValidated } from '../auth/controller';
-// import { isValidated } from '../auth/controller';
+import { authenticate } from '../../middlewares/auth';
 
-const controller = new rideController()
+const controller = new rideController();
 
-const rideRoute: Application = express();
+const rideRoute: Router = express.Router();
+
+// Every ride endpoint acts as the signed-in user (see req.user in the controller).
+rideRoute.use(authenticate('user'));
 
 rideRoute.post('/publishRide', controller.publishRide);
-rideRoute.get('/getRide/:id', controller.getRide)
-rideRoute.post('/search-rides',controller.searchRides);
+rideRoute.get('/getRide/:id', controller.getRide);
+rideRoute.post('/search-rides', controller.searchRides);
 
-
-rideRoute.post('/payment/:id', isValidated('user'), controller.payment)
-rideRoute.post('/paymentSuccess/:id', isValidated('user'), controller.paymentSuccess)
-rideRoute.put('/cancelRide/:id', isValidated('user'), controller.cancelRide)
+rideRoute.post('/payment/:id', controller.payment);
+rideRoute.post('/paymentSuccess/:id', controller.paymentSuccess);
+rideRoute.put('/cancelRide/:id', controller.cancelRide);
 
 export default rideRoute;

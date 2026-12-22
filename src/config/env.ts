@@ -17,6 +17,9 @@ const schema = z.object({
 
   JWT_ACCESS_SECRET: z.string().min(16, 'must be at least 16 characters'),
 
+  // Requests per IP per 15 minutes on login / OTP / password-reset endpoints
+  AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+
   // Third-party integrations: optional so the stack boots without them;
   // the feature that needs one fails with a clear error when it is used.
   RAZORPAY_KEY_ID: optional,

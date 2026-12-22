@@ -1,9 +1,9 @@
-import express,{Application} from 'express'
-import { refreshToken } from './controller'
+import express, { Router } from 'express';
+import { refreshToken } from './controller';
+import { authLimiter } from '../../utils/rateLimit';
 
-const authRoute:Application=express()
+const authRoute: Router = express.Router();
 
+authRoute.post('/refresh', authLimiter, refreshToken);
 
-authRoute.post('/refresh',refreshToken)
-
-export default authRoute
+export default authRoute;
