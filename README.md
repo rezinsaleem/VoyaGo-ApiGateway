@@ -15,11 +15,11 @@ npm install
 npm run dev            # http://localhost:5000, health at /health
 ```
 
-| Script | What it does |
-|---|---|
-| `npm run dev` | Watch mode with tsx |
-| `npm run build` / `npm start` | Compile to `dist/` / run the compiled build |
-| `npm run typecheck` · `lint` · `format` | Type check, ESLint, Prettier |
+| Script                                  | What it does                                |
+| --------------------------------------- | ------------------------------------------- |
+| `npm run dev`                           | Watch mode with tsx                         |
+| `npm run build` / `npm start`           | Compile to `dist/` / run the compiled build |
+| `npm run typecheck` · `lint` · `format` | Type check, ESLint, Prettier                |
 
 `proto/` holds copies of each downstream service's contract. Keep them in sync with
 `VoyaGo-Infra/scripts/check-protos.sh`.

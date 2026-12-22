@@ -90,20 +90,27 @@ class App {
 
     // Last resort: JSON instead of Express's HTML error page, without internals.
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    this.app.use((err: Error & { status?: number; type?: string }, _req: Request, res: Response, _next: NextFunction) => {
-      const status = err.status && err.status >= 400 && err.status < 500 ? err.status : 500;
-      if (status >= 500) logger.error('Unhandled error:', err);
-      res.status(status).json({
-        message:
-          err.type === 'entity.parse.failed'
-            ? 'Malformed JSON body'
-            : err.type === 'entity.too.large'
-              ? 'Request body too large'
-              : status >= 500
-                ? 'Internal Server Error'
-                : err.message,
-      });
-    });
+    this.app.use(
+      (
+        err: Error & { status?: number; type?: string },
+        _req: Request,
+        res: Response,
+        _next: NextFunction,
+      ) => {
+        const status = err.status && err.status >= 400 && err.status < 500 ? err.status : 500;
+        if (status >= 500) logger.error('Unhandled error:', err);
+        res.status(status).json({
+          message:
+            err.type === 'entity.parse.failed'
+              ? 'Malformed JSON body'
+              : err.type === 'entity.too.large'
+                ? 'Request body too large'
+                : status >= 500
+                  ? 'Internal Server Error'
+                  : err.message,
+        });
+      },
+    );
   }
 
   public startServer(port: number): void {

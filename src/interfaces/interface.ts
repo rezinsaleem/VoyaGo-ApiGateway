@@ -1,7 +1,7 @@
 export interface AuthResponse {
   message: string;
   name: string;
-  email:string;
+  email: string;
   refreshToken: string;
   token: string;
   _id: string;
@@ -43,16 +43,15 @@ export interface User {
   userImage: string;
   password?: string;
   accountStatus?: string;
-  isVerified?: string;      
+  isVerified?: string;
   verificationDetails?: {
     govIdType?: string;
     govIdNumber?: string;
     document?: string;
   };
-  createdAt?: Date;        
+  createdAt?: Date;
   updatedAt?: Date;
 }
-
 
 export interface CustomUser {
   userId: string;
@@ -87,10 +86,10 @@ export interface RidePlan {
 interface Passenger {
   id: number;
   name: string;
-  phoneNumber: number,
+  phoneNumber: number;
 }
 
-export interface Rides{
+export interface Rides {
   _id: string;
   start_address: string;
   end_address: string;
@@ -98,7 +97,7 @@ export interface Rides{
   rideDate: string;
   rideTime: string;
   pricePerSeat: number;
-  riderId : string;
+  riderId: string;
   passengers: Passenger[];
 }
 
@@ -122,12 +121,11 @@ interface SearchRides {
   additionalInfo: string;
   status: string;
   riderId: string;
-  passengers:  Passenger[];
-  startDistance?: number; 
-  endDistance?: number;   
+  passengers: Passenger[];
+  startDistance?: number;
+  endDistance?: number;
 }
 
 export interface SearchRidesResponse {
   rides: SearchRides[];
 }
-

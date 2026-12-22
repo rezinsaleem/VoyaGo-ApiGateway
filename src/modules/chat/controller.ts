@@ -30,9 +30,10 @@ function sendError(res: Response, err: unknown, context: string): void {
   const grpcErr = err as GrpcCallError;
   const status = httpStatusFor(grpcErr?.code);
   if (status >= 500) logger.error(`${context}:`, grpcErr?.message);
-  res
-    .status(status)
-    .json({ message: status === 400 ? grpcErr.details : status >= 500 ? 'Internal Server Error' : grpcErr.message });
+  res.status(status).json({
+    message:
+      status === 400 ? grpcErr.details : status >= 500 ? 'Internal Server Error' : grpcErr.message,
+  });
 }
 
 export default class chatController {
@@ -51,9 +52,13 @@ export default class chatController {
       }
 
       // Names and photos live in the User Service; fetch them in one call.
-      const { users = [] } = await grpcCall<{ users: UserSummary[] }>(UserService, 'GetUsersByRides', {
-        riderIds: conversations.map((c) => c.otherUserId),
-      });
+      const { users = [] } = await grpcCall<{ users: UserSummary[] }>(
+        UserService,
+        'GetUsersByRides',
+        {
+          riderIds: conversations.map((c) => c.otherUserId),
+        },
+      );
       const byId = new Map(users.map((u) => [u._id, u]));
 
       res.status(StatusCode.OK).json(

@@ -1,6 +1,6 @@
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
-import { v4 as uuidv4 } from 'uuid'; 
-import path from 'path'; 
+import { v4 as uuidv4 } from 'uuid';
+import path from 'path';
 import { requireEnv } from '../config/env';
 import { logger } from '../observability/logger';
 
@@ -21,25 +21,24 @@ function getS3(): S3Client {
 }
 
 async function uploadToS3(file: Express.Multer.File) {
-  const uniqueID = uuidv4(); 
-  const fileExtension = path.extname(file.originalname); 
+  const uniqueID = uuidv4();
+  const fileExtension = path.extname(file.originalname);
   const filename = `${uniqueID}${fileExtension}`;
 
   const params = {
     Bucket: requireEnv('AWS_S3_BUCKET', 'File upload'),
-    Key: filename, 
+    Key: filename,
     Body: file.buffer,
     ContentType: file.mimetype,
   };
 
   const command = new PutObjectCommand(params);
 
-
   try {
     await getS3().send(command);
     return params.Key;
   } catch (error) {
-    logger.error("Error uploading file to S3:", error);
+    logger.error('Error uploading file to S3:', error);
     throw new Error((error as Error).message, { cause: error });
   }
 }

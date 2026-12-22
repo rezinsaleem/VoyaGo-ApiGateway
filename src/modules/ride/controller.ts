@@ -143,7 +143,8 @@ export default class rideController {
       if (ride.status !== 'available') {
         return res.status(StatusCode.Conflict).json({ message: 'Ride is no longer available' });
       }
-      if (ride.numSeats < 1) return res.status(StatusCode.Conflict).json({ message: 'Ride is full' });
+      if (ride.numSeats < 1)
+        return res.status(StatusCode.Conflict).json({ message: 'Ride is full' });
       if (ride.riderId === passengerId) {
         return res.status(StatusCode.BadRequest).json({ message: "You can't book your own ride" });
       }

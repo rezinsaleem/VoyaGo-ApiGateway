@@ -13,7 +13,8 @@ export function fakeGrpcService() {
   const client = new Proxy(
     {},
     {
-      get: (_target, rpc: string) =>
+      get:
+        (_target, rpc: string) =>
         (request: Record<string, unknown>, ...rest: unknown[]) => {
           const cb = rest.at(-1) as (err: unknown, res?: unknown) => void;
           calls.push({ rpc, request });
@@ -32,4 +33,5 @@ export function fakeGrpcService() {
   return { client, handlers, calls };
 }
 
-export const grpcError = (code: status, details = 'error') => Object.assign(new Error(details), { code, details });
+export const grpcError = (code: status, details = 'error') =>
+  Object.assign(new Error(details), { code, details });

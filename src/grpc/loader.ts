@@ -32,7 +32,12 @@ export const requestIdInterceptor: grpc.Interceptor = (options, nextCall) =>
  * Typed as `any` until clients are generated from the protos (later phase).
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function createClient(protoFile: string, pkg: string, service: string, address: string): any {
+export function createClient(
+  protoFile: string,
+  pkg: string,
+  service: string,
+  address: string,
+): any {
   const definition = protoLoader.loadSync(path.join(PROTO_DIR, protoFile), loaderOptions);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const grpcObject = grpc.loadPackageDefinition(definition) as any;
