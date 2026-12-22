@@ -1,11 +1,11 @@
-import express, { Application ,Request, Response } from 'express';
+import express, { Router } from 'express';
 import chatController from './controller';
+import { authenticate } from '../../middlewares/auth';
 
-const controller = new chatController()
+const controller = new chatController();
 
-const chatRoute: Application = express();
+const chatRoute: Router = express.Router();
 
-chatRoute.get('/inboxUsers', controller.getInboxUsers);
-
+chatRoute.get('/inboxUsers', authenticate('user'), controller.getInboxUsers);
 
 export default chatRoute;

@@ -1,26 +1,28 @@
-import express, { Application } from 'express';
+import express, { Router } from 'express';
 import userController from './controller';
 import upload from '../../middlewares/multer';
-import { isValidated } from '../auth/controller';
+import { authenticate, requireSelf } from '../../middlewares/auth';
+import { authLimiter } from '../../utils/rateLimit';
 
+const controller = new userController();
 
-const controller = new userController()
+const userRoute: Router = express.Router();
 
-const userRoute: Application = express();
+// Public: sign-up, sign-in and password reset (rate limited)
+userRoute.post('/signupOtp', authLimiter, controller.signupOtp);
+userRoute.post('/resendOtp', authLimiter, controller.resendOtp);
+userRoute.post('/registerUser', authLimiter, controller.registerUser);
+userRoute.post('/loginUser', authLimiter, controller.loginUser);
+userRoute.post('/googleLoginUser', authLimiter, controller.googleLoginUser);
+userRoute.post('/forgotPassOtp', authLimiter, controller.forgotPassOtp);
+userRoute.post('/otpVerify', authLimiter, controller.otpVerify);
+userRoute.post('/updatePassword', authLimiter, controller.updatePassword);
+userRoute.get('/isBlocked/:id', controller.isBlocked);
 
-userRoute.post('/signupOtp',controller.signupOtp);
-userRoute.post('/resendOtp', controller.resendOtp);
-userRoute.post('/registerUser', controller.registerUser);
-
-userRoute.post('/loginUser', controller.loginUser);
-userRoute.post('/googleLoginUser', controller.googleLoginUser);
-userRoute.post('/forgotPassOtp', controller.forgotPassOtp);
-userRoute.post('/otpVerify', controller.otpVerify);
-userRoute.post('/updatePassword', controller.updatePassword);
-userRoute.get('/isBlocked/:id', controller.isBlocked)
-userRoute.post('/verifyUser/:id', isValidated('user'),upload.single('document'), controller.verifyUser)
-
-userRoute.post('/updateProfile/:id', isValidated('user'), upload.single('userImage'), controller.updateUser)
-userRoute.post('/changePassword/:id',isValidated('user'), controller.changePassword)
+// Signed-in user, acting on their own account only
+const self = [authenticate('user'), requireSelf('id')];
+userRoute.post('/verifyUser/:id', ...self, upload.single('document'), controller.verifyUser);
+userRoute.post('/updateProfile/:id', ...self, upload.single('userImage'), controller.updateUser);
+userRoute.post('/changePassword/:id', ...self, controller.changePassword);
 
 export default userRoute;

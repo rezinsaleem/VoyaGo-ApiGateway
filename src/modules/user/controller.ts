@@ -29,11 +29,8 @@ export default class userController {
   };
 
   resendOtp = async (req: Request, res: Response) => {
-    console.log("Incoming request for resendOtp:", req.body);
     try {
-        console.log("Forwarding request to UserService.ResendOtp with:", req.body);
         UserService.ResendOtp(req.body, (err: any, result: { message: string }) => {
-            console.log("UserService response:", { err, result });
             if (err) {
                 console.log("Error in UserService:", err);
                 return res.status(StatusCode.BadRequest).json({ message: err });
@@ -53,7 +50,6 @@ registerUser = async (req: Request, res: Response) => {
     UserService.RegisterUser(
       req.body,
       (err: any, result: AuthResponse) => {
-        console.log(req.body)
         if (err) {
           res.status(StatusCode.BadRequest).json({ message: err });
         } else {
@@ -75,7 +71,6 @@ loginUser = (req: Request, res: Response) => {
       if (err) {
         res.status(StatusCode.BadRequest).json({ message: err });
       } else {
-        console.log(result)
         res.status(StatusCode.Created).json(result);
       }
     });
@@ -96,7 +91,6 @@ googleLoginUser = (req: Request, res: Response) => {
           console.log(err);
           res.status(StatusCode.BadRequest).json({ message: err });
         } else {
-          console.log(result);
           res.status(StatusCode.Created).json(result);
         }
       }

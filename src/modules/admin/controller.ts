@@ -9,7 +9,6 @@ export default class AdminController {
   adminLogin = (req: Request, res: Response) => {
     try {
       UserService.AdminLogin(req.body, (err: any, result: AdminAuthResponse) => {
-        console.log(req.body);
         if (err) {
           res.status(StatusCode.BadRequest).json({ message: err });
         } else {

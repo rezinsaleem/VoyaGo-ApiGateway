@@ -6,12 +6,12 @@ service User {
     rpc RegisterUser(RegisterUserRequest) returns (RegisterUserResponse);
     rpc SignupOtp(SignupOtpRequest) returns (SignupOtpResponse);
     rpc ResendOtp(SignupOtpRequest) returns (SignupOtpResponse);
-    rpc GoogleLoginUser(GoogleLoginUserRequest) returns (GoogleLoginUserResponse);
+    rpc GoogleLoginUser(GoogleCredentialRequest) returns (GoogleLoginUserResponse);
     rpc UpdateUser(UpdateUserRequest) returns (UpdateUserResponse);
-    rpc ForgotPassOtp(GoogleLoginUserRequest) returns (SignupOtpResponse);
-    rpc OtpVerify(OtpVerifyRequest) returns (SignupOtpResponse);
+    rpc ForgotPassOtp(EmailRequest) returns (SignupOtpResponse);
+    rpc OtpVerify(OtpVerifyRequest) returns (OtpVerifyResponse);
     rpc ChangePassword(ChangePasswordRequest) returns (SignupOtpResponse);
-    rpc UpdatePassword(LoginUserRequest) returns (SignupOtpResponse);
+    rpc UpdatePassword(ResetPasswordRequest) returns (SignupOtpResponse);
     rpc IsBlocked(GetUserRequest) returns (SignupOtpResponse);
     rpc VerifyUser(VerifyUserRequest) returns (VerifyUserResponse);
 
@@ -126,8 +126,25 @@ message LoginAdminRespone {
     string token = 3;
   }
 
-message GoogleLoginUserRequest {
+// ID token ("credential") from Google Identity Services; verified server-side.
+message GoogleCredentialRequest {
+    string credential = 1;
+}
+
+message EmailRequest {
     string email = 1;
+}
+
+message OtpVerifyResponse {
+    string message = 1;
+    // Short-lived token proving the reset OTP was verified; required by UpdatePassword.
+    string resetToken = 2;
+}
+
+message ResetPasswordRequest {
+    string email = 1;
+    string password = 2;
+    string resetToken = 3;
 }
 
 message GoogleLoginUserResponse {

@@ -4,6 +4,7 @@ import { AuthService } from '../grpc/auth.client';
 import jwt from 'jsonwebtoken';
 import { Tokens } from '../interfaces/interface';
 import { env } from '../config/env';
+import { grpcCall } from '../grpc/call';
 
 class SocketService {
   private io: SocketIOServer;
@@ -21,66 +22,42 @@ class SocketService {
     this.initializeSocketEvents();
   }
 
-  private async authenticateSocket(socket: Socket, next: (err?: any) => void) {
+  /** Returns the user id from a valid access token, or null. */
+  private userIdFromAccessToken(token: string): string | null {
     try {
-      const { token, refreshToken } = socket.handshake.auth;
-      if (!token && !refreshToken) {
-        console.error('No tokens provided');
-        return next(new Error('No tokens provided'));
-      }
+      const claims = jwt.verify(token, env.JWT_ACCESS_SECRET) as { id?: string; typ?: string };
+      return claims.typ === 'access' && claims.id ? claims.id : null;
+    } catch {
+      return null;
+    }
+  }
 
-      if (token) {
-        try {
-          jwt.verify(token, env.JWT_ACCESS_SECRET);
-          return next();
-        } catch (error) {
-          if (error instanceof jwt.TokenExpiredError) {
-            console.warn('Access token expired, attempting to refresh token');
-            // Refresh token
-            if (refreshToken) {
-              AuthService.RefreshToken({ token: refreshToken }, (err: any, result: Tokens) => {
-                if (err) {
-                  console.error('Error refreshing token:', err);
-                  return next(new Error('Refresh token error'));
-                } else {
-                  // Send new tokens to the client
-                  socket.emit('newTokens', {
-                    token: result.access_token,
-                    refreshToken: result.refresh_token,
-                  });
-                  return next();
-                }
-              });
-            } else {
-              return next(new Error('Refresh token is missing'));
-            }
-          } else {
-            return next(new Error('Invalid access token'));
-          }
-        }
-      }
+  /**
+   * Handshake auth: a valid access token, or a refresh token we can exchange for one.
+   * The verified user id is stored on socket.data; clients never get to claim an id.
+   */
+  private async authenticateSocket(socket: Socket, next: (err?: Error) => void) {
+    const { token, refreshToken } = socket.handshake.auth ?? {};
 
-      if (refreshToken) {
-        AuthService.RefreshToken(
-          { token: refreshToken },
-          (err: any, result: Tokens) => {
-            if (err) {
-              console.error('Error refreshing token:', err);
-              return next(new Error('Refresh token error'));
-            } else {
-              socket.emit('newTokens', {
-                token: result.access_token,
-                refreshToken: result.refresh_token,
-              });
-              return next();
-            }
-          }
-        );
-      } else {
-        return next(new Error('Authentication error: No token provided'));
-      }
-    } catch (error) {
-      console.error('Socket authentication error:', error);
+    const userId = token ? this.userIdFromAccessToken(token) : null;
+    if (userId) {
+      socket.data.userId = userId;
+      return next();
+    }
+
+    if (!refreshToken) {
+      return next(new Error('Authentication error'));
+    }
+
+    try {
+      const tokens = await grpcCall<Tokens>(AuthService, 'RefreshToken', { token: refreshToken });
+      const refreshedId = this.userIdFromAccessToken(tokens.access_token);
+      if (!refreshedId) return next(new Error('Authentication error'));
+      socket.data.userId = refreshedId;
+      // Delivered once connected (events emitted inside middleware are not sent).
+      socket.data.newTokens = { token: tokens.access_token, refreshToken: tokens.refresh_token };
+      return next();
+    } catch {
       return next(new Error('Authentication error'));
     }
   }
@@ -88,14 +65,12 @@ class SocketService {
   private initializeSocketEvents(): void {
     this.io.on('connection', (socket: Socket) => {
       console.log(`Client connected: ${socket.id}`);
-      socket.emit('authenticated', { message: 'You are authenticated' }); // Notify the client
+      socket.emit('authenticated', { message: 'You are authenticated' });
+      if (socket.data.newTokens) socket.emit('newTokens', socket.data.newTokens);
 
-      socket.on('join_chat', (user: { userId: string }) => {
-        const userId = user.userId; 
-        console.log(userId);
-        this.socketMap.set(userId, socket.id);
-      
-        console.log(this.socketMap);
+      // The payload is ignored: the user is whoever authenticated this socket.
+      socket.on('join_chat', () => {
+        this.socketMap.set(socket.data.userId, socket.id);
       });
       
 
@@ -107,6 +82,9 @@ class SocketService {
 
       socket.on('disconnect', () => {
         console.log(`Client disconnected: ${socket.id}`);
+        if (this.socketMap.get(socket.data.userId) === socket.id) {
+          this.socketMap.delete(socket.data.userId);
+        }
       });
 
       socket.on('error', (error) => {
