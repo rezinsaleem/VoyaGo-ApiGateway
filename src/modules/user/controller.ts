@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { StatusCode } from "../../interfaces/enum";
-import { UserService } from "./config/gRPC client/user.client";
+import { UserService } from "../../grpc/user.client";
 import { AuthResponse, UpdateUser } from "../../interfaces/interface";
 import uploadToS3 from "../../services/s3";
 

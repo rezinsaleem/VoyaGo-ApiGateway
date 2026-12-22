@@ -1,8 +1,8 @@
 import { Request, Response } from 'express';
 import { StatusCode } from "../../interfaces/enum";
-import { UserService } from "../user/config/gRPC client/user.client";
+import { UserService } from "../../grpc/user.client";
 import { AdminAuthResponse, Rides, User } from '../../interfaces/interface';
-import { RideService } from '../ride/config/gRPC-client/auth.ride';
+import { RideService } from '../../grpc/ride.client';
 
 
 export default class AdminController {

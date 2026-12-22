@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { StatusCode } from "../../interfaces/enum";
-import { ChatService } from "./config/gRPC-client/chat.client";
+import { ChatService } from "../../grpc/chat.client";
 
 
 export default class chatController{

@@ -1,7 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import { StatusCode } from '../../interfaces/enum';
 import { Tokens, UserCredentials } from '../../interfaces/interface';
-import { AuthService } from './config/gRPC-client/auth.client';
+import { AuthService } from '../../grpc/auth.client';
 import expressAsyncHandler from 'express-async-handler';
 
 

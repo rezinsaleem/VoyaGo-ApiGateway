@@ -1,9 +1,10 @@
 import { Request, Response } from "express";
 import { StatusCode } from "../../interfaces/enum";
 import { RidePlan,  SearchRidesResponse } from "../../interfaces/interface";
-import { UserService } from "../user/config/gRPC client/user.client";
+import { UserService } from "../../grpc/user.client";
 import Razorpay from "razorpay";
-import { RideService } from "./config/gRPC-client/auth.ride";
+import { RideService } from "../../grpc/ride.client";
+import { requireEnv } from "../../config/env";
 
 interface LocationData {
   address: string;
@@ -117,8 +118,8 @@ export default class rideController{
       const { id } = req.params;
       const { amount, currency } = req.body;
       const instance = new Razorpay({
-        key_id: process.env.RAZORPAY_KEY_ID || 'rzp_test_3TxK9TdVgtd1BD',
-        key_secret: process.env.RAZORPAY_KEY_SECRET,
+        key_id: requireEnv('RAZORPAY_KEY_ID', 'Payments'),
+        key_secret: requireEnv('RAZORPAY_KEY_SECRET', 'Payments'),
       });
       const options = {
         amount:parseInt(amount, 10),
