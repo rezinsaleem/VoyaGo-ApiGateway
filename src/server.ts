@@ -1,8 +1,21 @@
-import 'dotenv/config';
-import App from './app'
+import { env } from './config/env';
+import App from './app';
 
-const port = Number(process.env.PORT)
+const app = new App();
+app.startServer(env.PORT);
 
-const app = new App()
+const shutdown = (signal: string) => {
+  console.log(`${signal} received, shutting down API-Gateway`);
+  app
+    .stopServer()
+    .then(() => process.exit(0))
+    .catch((err) => {
+      console.error('Error during shutdown:', err);
+      process.exit(1);
+    });
+  // Don't hang forever on open keep-alive connections.
+  setTimeout(() => process.exit(1), 10_000).unref();
+};
 
-app.startServer(port)
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

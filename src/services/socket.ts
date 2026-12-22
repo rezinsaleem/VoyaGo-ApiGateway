@@ -1,8 +1,9 @@
 import { Server as HttpServer } from 'http';
 import { Server as SocketIOServer, Socket } from 'socket.io';
-import { AuthService } from '../modules/auth/config/gRPC-client/auth.client';
+import { AuthService } from '../grpc/auth.client';
 import jwt from 'jsonwebtoken';
 import { Tokens } from '../interfaces/interface';
+import { env } from '../config/env';
 
 class SocketService {
   private io: SocketIOServer;
@@ -11,7 +12,7 @@ class SocketService {
   constructor(server: HttpServer) {
     this.io = new SocketIOServer(server, {
       cors: {
-        origin: process.env.CORS_ORIGIN,
+        origin: env.CORS_ORIGIN,
         methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
       },
     });
@@ -30,7 +31,7 @@ class SocketService {
 
       if (token) {
         try {
-          jwt.verify(token, process.env.SECRET_KEY as string);
+          jwt.verify(token, env.JWT_ACCESS_SECRET);
           return next();
         } catch (error) {
           if (error instanceof jwt.TokenExpiredError) {
@@ -113,6 +114,10 @@ class SocketService {
         socket.emit('error', { message: 'An error occurred with the socket connection' });
       });
     });
+  }
+
+  public close(): void {
+    this.io.close();
   }
 }
 

@@ -1,5 +1,5 @@
 import { Application } from "express";
-import "dotenv/config";
+import { env } from "./config/env";
 import http from "http";
 import express from "express";
 import cors from "cors";
@@ -34,7 +34,7 @@ class App {
     this.app.use(express.json({ limit: "50mb" }));
     this.app.use(
       cors({
-        origin: process.env.CORS_ORIGIN || 'http://localhost:5173', 
+        origin: env.CORS_ORIGIN,
         credentials: true,
       })
     );
@@ -45,6 +45,11 @@ class App {
   }
 
   private routes(): void {
+    // Liveness probe for Docker / load balancers.
+    this.app.get("/health", (_req, res) => {
+      res.json({ status: "ok", uptime: process.uptime() });
+    });
+
     this.app.use("/api/user", userRoute);
     this.app.use('/api/admin', adminRoute);
     this.app.use('/api/ride', rideRoute);
@@ -56,6 +61,13 @@ class App {
   public startServer(port: number): void {
     this.server.listen(port, () => {
       console.log(`API-Gateway started on ${port}`);
+    });
+  }
+
+  public stopServer(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      this.socketService.close();
+      this.server.close((err) => (err ? reject(err) : resolve()));
     });
   }
 }
