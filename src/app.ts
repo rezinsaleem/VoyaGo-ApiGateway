@@ -12,6 +12,7 @@ import adminRoute from './modules/admin/route';
 import rideRoute from './modules/ride/route';
 import authRoute from './modules/auth/route';
 import chatRoute from './modules/chat/route';
+import docsRoute from './docs/route';
 import SocketService from './services/socket';
 import { logger, pinoLogger } from './observability/logger';
 import { requestContext, sanitizeRequestId } from './observability/context';
@@ -76,6 +77,8 @@ class App {
       res.json({ status: 'ok', uptime: process.uptime() });
     });
 
+    // API reference: Swagger UI at /docs, the spec at /docs/openapi.json.
+    this.app.use('/docs', docsRoute);
     this.app.use('/api/user', userRoute);
     this.app.use('/api/admin', adminRoute);
     this.app.use('/api/ride', rideRoute);
