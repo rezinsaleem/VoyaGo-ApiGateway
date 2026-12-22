@@ -32,6 +32,8 @@ class App {
   }
 
   private applyMiddleware(): void {
+    if (env.TRUST_PROXY > 0) this.app.set('trust proxy', env.TRUST_PROXY);
+
     // Request id: reuse the caller's X-Request-Id if it looks valid, otherwise create one.
     // It is echoed back, written on every log line and forwarded to the gRPC services.
     this.app.use((req, res, next) => {

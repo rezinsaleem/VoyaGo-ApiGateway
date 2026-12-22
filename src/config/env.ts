@@ -8,6 +8,9 @@ const schema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   PORT: z.coerce.number().int().positive().default(5000),
+  // Number of reverse proxies in front of the gateway (e.g. 1 behind Caddy/nginx or a
+  // load balancer). Needed so rate limits and logs see the client's IP, not the proxy's.
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   CORS_ORIGIN: z.string().min(1).default('http://localhost:5173'),
 
   // Downstream gRPC services, as host:port
