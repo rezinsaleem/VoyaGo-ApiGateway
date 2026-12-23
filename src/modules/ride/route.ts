@@ -17,5 +17,6 @@ rideRoute.get('/my-rides', controller.myRides);
 rideRoute.post('/payment/:id', controller.payment);
 rideRoute.post('/paymentSuccess/:id', controller.paymentSuccess);
 rideRoute.put('/cancelRide/:id', controller.cancelRide);
+rideRoute.put('/updateRide/:id', controller.updateRide);
 
 export default rideRoute;

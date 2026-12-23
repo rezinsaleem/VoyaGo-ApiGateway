@@ -224,6 +224,40 @@ describe('rides', () => {
     });
   });
 
+  it('edits as the caller, forwards only editable fields, and maps reasons to statuses', async () => {
+    fakes.ride.handlers.UpdateRide = () => ({ message: 'success', seatsBooked: 1 });
+    const ok = await request(app).put(`/api/ride/updateRide/${RIDE}`).set(signedInAs(DRIVER)).send({
+      rideDate: '2030-05-10',
+      rideTime: '07:00 AM',
+      numSeats: 3,
+      pricePerSeat: 300,
+      car: 'Swift',
+      riderId: ALICE,
+      status: 'cancelled',
+    });
+    expect(ok.status).toBe(200);
+    const sent = fakes.ride.calls.find((c) => c.rpc === 'UpdateRide')?.request;
+    expect(sent).toMatchObject({
+      id: RIDE,
+      requesterId: DRIVER,
+      rideTime: '07:00 AM',
+      numSeats: 3,
+    });
+    expect(sent).not.toHaveProperty('riderId');
+    expect(sent).not.toHaveProperty('status');
+
+    const statusFor = async (reply: Record<string, string>) => {
+      fakes.ride.handlers.UpdateRide = () => reply;
+      return (
+        await request(app).put(`/api/ride/updateRide/${RIDE}`).set(signedInAs(ALICE)).send({})
+      ).status;
+    };
+    expect(await statusFor({ message: 'Forbidden' })).toBe(403);
+    expect(await statusFor({ message: 'Ride not found' })).toBe(404);
+    expect(await statusFor({ message: 'Someone booked a seat', reason: 'conflict' })).toBe(409);
+    expect(await statusFor({ message: 'Pick a valid day', reason: 'invalid' })).toBe(400);
+  });
+
   it('cancels with the caller as requester and maps Forbidden to 403', async () => {
     fakes.ride.handlers.CancelRide = () => ({ message: 'Forbidden' });
     const res = await request(app).put(`/api/ride/cancelRide/${RIDE}`).set(signedInAs(ALICE));

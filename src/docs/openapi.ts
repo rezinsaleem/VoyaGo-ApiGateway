@@ -423,6 +423,61 @@ export const openApiSpec = {
         },
       },
     },
+    '/api/ride/updateRide/{id}': {
+      put: {
+        tags: ['Rides'],
+        summary: 'Edit a ride you are driving',
+        description:
+          'Send every field. The route cannot change. Once anyone has booked, the price and the day are fixed and seats cannot drop below those booked. A booking made while you edit makes the save fail with 409.',
+        security: userAuth,
+        parameters: [idParam('Ride id')],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['rideDate', 'rideTime', 'numSeats', 'pricePerSeat', 'car'],
+                properties: {
+                  rideDate: { type: 'string', format: 'date', example: '2030-05-10' },
+                  rideTime: { type: 'string', example: '06:30 AM' },
+                  numSeats: {
+                    type: 'integer',
+                    minimum: 1,
+                    maximum: 8,
+                    description: 'Seats offered in total, booked ones included',
+                  },
+                  pricePerSeat: { type: 'number', exclusiveMinimum: 0 },
+                  car: { type: 'string' },
+                  additionalInfo: { type: 'string' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: ok('`success`, how many passengers are booked, and whether the time or day moved', {
+            type: 'object',
+            properties: {
+              message: { type: 'string' },
+              seatsBooked: { type: 'integer' },
+              scheduleChanged: { type: 'boolean' },
+            },
+          }),
+          400: {
+            description: 'A value is invalid or locked by a booking',
+            ...json(ref('Message')),
+          },
+          401: errors[401],
+          403: { description: 'Not your ride' },
+          404: { description: 'Ride not found' },
+          409: {
+            description:
+              'Cancelled, already left, clashes with another of your rides, or someone booked meanwhile',
+          },
+        },
+      },
+    },
     '/api/ride/cancelRide/{id}': {
       put: {
         tags: ['Rides'],

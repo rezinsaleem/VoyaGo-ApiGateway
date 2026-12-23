@@ -248,6 +248,40 @@ export default class rideController {
     }
   };
 
+  /** The driver edits their ride. Only the editable fields are forwarded, and the driver is the caller. */
+  updateRide = async (req: Request, res: Response) => {
+    try {
+      const { rideDate, rideTime, numSeats, pricePerSeat, car, additionalInfo } = req.body ?? {};
+      const result = await grpcCall<{ message: string; reason?: string }>(
+        RideService,
+        'UpdateRide',
+        {
+          id: req.params.id,
+          requesterId: req.user!.userId,
+          rideDate: String(rideDate ?? ''),
+          rideTime: String(rideTime ?? ''),
+          numSeats: Number(numSeats),
+          pricePerSeat: Number(pricePerSeat),
+          car: String(car ?? ''),
+          additionalInfo: String(additionalInfo ?? ''),
+        },
+      );
+      const status =
+        result.message === 'success'
+          ? StatusCode.OK
+          : result.message === 'Forbidden'
+            ? StatusCode.Forbidden
+            : result.message === 'Ride not found'
+              ? StatusCode.NotFound
+              : result.reason === 'conflict'
+                ? StatusCode.Conflict
+                : StatusCode.BadRequest;
+      res.status(status).json(result);
+    } catch (err) {
+      sendGrpcError(res, err, 'UpdateRide failed');
+    }
+  };
+
   cancelRide = async (req: Request, res: Response) => {
     try {
       const result = await grpcCall<{ message: string }>(RideService, 'CancelRide', {
