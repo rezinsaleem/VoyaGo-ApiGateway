@@ -202,6 +202,28 @@ describe('rides', () => {
     expect(asDriver.body.passengers?.[0]?.phoneNumber).toBe(9876543210);
   });
 
+  it('lists ride history for the caller and names the driver only on booked rides', async () => {
+    fakes.ride.handlers.GetUserRides = () => ({
+      rides: [
+        { _id: 'r1', role: 'driver', riderId: ALICE },
+        { _id: 'r2', role: 'passenger', riderId: DRIVER },
+      ],
+    });
+    fakes.user.handlers.GetUsersByRides = () => ({
+      users: [{ _id: DRIVER, name: 'Dee', userImage: '', isVerified: 'true', email: 'd@x.dev' }],
+    });
+    const res = await request(app).get('/api/ride/my-rides').set(signedInAs(ALICE));
+    expect(res.status).toBe(200);
+    expect(fakes.ride.calls.find((c) => c.rpc === 'GetUserRides')?.request.userId).toBe(ALICE);
+    expect(res.body[0].driver).toBeUndefined();
+    expect(res.body[1].driver).toEqual({
+      _id: DRIVER,
+      name: 'Dee',
+      userImage: '',
+      isVerified: 'true',
+    });
+  });
+
   it('cancels with the caller as requester and maps Forbidden to 403', async () => {
     fakes.ride.handlers.CancelRide = () => ({ message: 'Forbidden' });
     const res = await request(app).put(`/api/ride/cancelRide/${RIDE}`).set(signedInAs(ALICE));

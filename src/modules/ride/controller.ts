@@ -23,6 +23,13 @@ interface RideDetails {
   [key: string]: unknown;
 }
 
+interface UserRide {
+  _id: string;
+  role: 'driver' | 'passenger';
+  riderId: string;
+  [key: string]: unknown;
+}
+
 interface UserRecord {
   message: string;
   _id: string;
@@ -114,6 +121,40 @@ export default class rideController {
       );
     } catch (err) {
       sendGrpcError(res, err, 'SearchRides failed');
+    }
+  };
+
+  /** The signed-in user's rides, driving and booked, newest first. Booked rides name the driver. */
+  myRides = async (req: Request, res: Response) => {
+    try {
+      const { rides = [] } = await grpcCall<{ rides?: UserRide[] }>(RideService, 'GetUserRides', {
+        userId: req.user!.userId,
+      });
+      const riderIds = [
+        ...new Set(rides.filter((r) => r.role === 'passenger').map((r) => r.riderId)),
+      ];
+      const { users = [] } = riderIds.length
+        ? await grpcCall<{ users?: UserRecord[] }>(UserService, 'GetUsersByRides', { riderIds })
+        : {};
+      const drivers = new Map(users.map((u) => [u._id, u]));
+      res.status(StatusCode.OK).json(
+        rides.map((ride) => {
+          const d = ride.role === 'passenger' ? drivers.get(ride.riderId) : undefined;
+          return d
+            ? {
+                ...ride,
+                driver: {
+                  _id: d._id,
+                  name: d.name,
+                  userImage: d.userImage,
+                  isVerified: d.isVerified,
+                },
+              }
+            : ride;
+        }),
+      );
+    } catch (err) {
+      sendGrpcError(res, err, 'GetUserRides failed');
     }
   };
 

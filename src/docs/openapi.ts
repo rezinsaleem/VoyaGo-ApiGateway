@@ -410,6 +410,19 @@ export const openApiSpec = {
         },
       },
     },
+    '/api/ride/my-rides': {
+      get: {
+        tags: ['Rides'],
+        summary: 'Your ride history: rides you drive and rides you booked, newest first',
+        description:
+          'At most 100 rides. Booked rides name the driver; other passengers are never included.',
+        security: userAuth,
+        responses: {
+          200: ok('Rides', { type: 'array', items: ref('UserRide') }),
+          401: errors[401],
+        },
+      },
+    },
     '/api/ride/cancelRide/{id}': {
       put: {
         tags: ['Rides'],
@@ -682,6 +695,28 @@ export const openApiSpec = {
             },
           },
         ],
+      },
+      UserRide: {
+        type: 'object',
+        properties: {
+          ...strings('_id', 'start_address', 'end_address', 'rideTime', 'duration', 'riderId'),
+          role: { type: 'string', enum: ['driver', 'passenger'] },
+          rideDate: {
+            type: 'string',
+            format: 'date-time',
+            description: 'The day, at UTC midnight',
+          },
+          pricePerSeat: { type: 'number' },
+          seatsLeft: { type: 'integer' },
+          seatsBooked: { type: 'integer' },
+          mySeats: { type: 'integer', description: 'Seats you booked; 0 when you drive' },
+          status: { type: 'string', enum: ['available', 'cancelled'] },
+          driver: {
+            type: 'object',
+            description: 'Only on rides you booked',
+            properties: strings('_id', 'name', 'userImage', 'isVerified'),
+          },
+        },
       },
       Conversation: {
         type: 'object',

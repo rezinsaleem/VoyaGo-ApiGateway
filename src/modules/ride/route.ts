@@ -12,6 +12,7 @@ rideRoute.use(authenticate('user'));
 rideRoute.post('/publishRide', controller.publishRide);
 rideRoute.get('/getRide/:id', controller.getRide);
 rideRoute.post('/search-rides', controller.searchRides);
+rideRoute.get('/my-rides', controller.myRides);
 
 rideRoute.post('/payment/:id', controller.payment);
 rideRoute.post('/paymentSuccess/:id', controller.paymentSuccess);
