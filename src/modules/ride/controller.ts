@@ -282,6 +282,28 @@ export default class rideController {
     }
   };
 
+  /** The caller gives up their seats on a ride; the Ride Service applies the refund policy. */
+  cancelBooking = async (req: Request, res: Response) => {
+    try {
+      const result = await grpcCall<{ message: string; reason?: string }>(
+        RideService,
+        'CancelBooking',
+        { id: req.params.id, passengerId: req.user!.userId },
+      );
+      const status =
+        result.message === 'success'
+          ? StatusCode.OK
+          : result.message === 'Ride not found' || result.message === 'Booking not found'
+            ? StatusCode.NotFound
+            : result.reason === 'conflict'
+              ? StatusCode.Conflict
+              : StatusCode.BadRequest;
+      res.status(status).json(result);
+    } catch (err) {
+      sendGrpcError(res, err, 'CancelBooking failed');
+    }
+  };
+
   cancelRide = async (req: Request, res: Response) => {
     try {
       const result = await grpcCall<{ message: string }>(RideService, 'CancelRide', {

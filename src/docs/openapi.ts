@@ -478,6 +478,37 @@ export const openApiSpec = {
         },
       },
     },
+    '/api/ride/cancelBooking/{id}': {
+      post: {
+        tags: ['Rides'],
+        summary: 'Cancel your booking on a ride',
+        description:
+          'Releases every seat you hold on the ride. Until 24 hours before departure (Indian time) every paid seat is refunded in full; after that you can still cancel, without a refund.',
+        security: userAuth,
+        parameters: [idParam('Ride id')],
+        responses: {
+          200: ok('`success`, and whether a refund is on its way', {
+            type: 'object',
+            properties: {
+              message: { type: 'string' },
+              seatsReleased: { type: 'integer' },
+              refundable: { type: 'boolean' },
+              refundAmount: { type: 'integer', description: 'Paise being refunded' },
+              refundsPending: {
+                type: 'integer',
+                description: 'Refunds that failed for now; retried automatically',
+              },
+            },
+          }),
+          401: errors[401],
+          404: { description: 'Ride not found, or you have no booking on it' },
+          409: {
+            description:
+              'The ride has left, the driver cancelled it, or your booking changed meanwhile',
+          },
+        },
+      },
+    },
     '/api/ride/cancelRide/{id}': {
       put: {
         tags: ['Rides'],
@@ -777,6 +808,7 @@ export const openApiSpec = {
           seatsLeft: { type: 'integer' },
           seatsBooked: { type: 'integer' },
           mySeats: { type: 'integer', description: 'Seats you booked; 0 when you drive' },
+          bookingCancelled: { type: 'boolean', description: 'You cancelled this booking yourself' },
           refundStatus: {
             type: 'string',
             enum: ['', 'pending', 'processing', 'refunded', 'failed'],

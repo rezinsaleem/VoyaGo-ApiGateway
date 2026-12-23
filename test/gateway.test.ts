@@ -258,6 +258,33 @@ describe('rides', () => {
     expect(await statusFor({ message: 'Pick a valid day', reason: 'invalid' })).toBe(400);
   });
 
+  it('cancels a booking for the caller only and maps the answer to a status', async () => {
+    fakes.ride.handlers.CancelBooking = () => ({
+      message: 'success',
+      refundable: true,
+      refundAmount: 79000,
+    });
+    const ok = await request(app)
+      .post(`/api/ride/cancelBooking/${RIDE}`)
+      .set(signedInAs(ALICE))
+      .send({ passengerId: DRIVER });
+    expect(ok.status).toBe(200);
+    expect(fakes.ride.calls.find((c) => c.rpc === 'CancelBooking')?.request).toEqual({
+      id: RIDE,
+      passengerId: ALICE,
+    });
+
+    const statusFor = async (reply: Record<string, string>) => {
+      fakes.ride.handlers.CancelBooking = () => reply;
+      return (await request(app).post(`/api/ride/cancelBooking/${RIDE}`).set(signedInAs(ALICE)))
+        .status;
+    };
+    expect(await statusFor({ message: 'Booking not found' })).toBe(404);
+    expect(await statusFor({ message: 'This ride has already left', reason: 'conflict' })).toBe(
+      409,
+    );
+  });
+
   it('passes refund counts back when a ride is cancelled', async () => {
     fakes.ride.handlers.CancelRide = () => ({ message: 'success', refunded: 2, refundsPending: 1 });
     const res = await request(app).put(`/api/ride/cancelRide/${RIDE}`).set(signedInAs(DRIVER));
