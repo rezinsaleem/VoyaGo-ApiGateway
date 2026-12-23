@@ -258,6 +258,13 @@ describe('rides', () => {
     expect(await statusFor({ message: 'Pick a valid day', reason: 'invalid' })).toBe(400);
   });
 
+  it('passes refund counts back when a ride is cancelled', async () => {
+    fakes.ride.handlers.CancelRide = () => ({ message: 'success', refunded: 2, refundsPending: 1 });
+    const res = await request(app).put(`/api/ride/cancelRide/${RIDE}`).set(signedInAs(DRIVER));
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ message: 'success', refunded: 2, refundsPending: 1 });
+  });
+
   it('cancels with the caller as requester and maps Forbidden to 403', async () => {
     fakes.ride.handlers.CancelRide = () => ({ message: 'Forbidden' });
     const res = await request(app).put(`/api/ride/cancelRide/${RIDE}`).set(signedInAs(ALICE));

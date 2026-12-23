@@ -482,10 +482,22 @@ export const openApiSpec = {
       put: {
         tags: ['Rides'],
         summary: 'Cancel a ride you are driving',
+        description:
+          'Every paid seat is refunded in full to the passenger, and the ledger entries of those bookings are reversed. A refund that fails now is retried automatically.',
         security: userAuth,
         parameters: [idParam('Ride id')],
         responses: {
-          200: ok('`success`'),
+          200: ok('`success`, with how the refunds went', {
+            type: 'object',
+            properties: {
+              message: { type: 'string' },
+              refunded: { type: 'integer', description: 'Paid seats refunded now' },
+              refundsPending: {
+                type: 'integer',
+                description: 'Refunds that failed for now; retried automatically',
+              },
+            },
+          }),
           401: errors[401],
           403: { description: 'Not your ride' },
           404: { description: 'Ride not found' },
@@ -765,6 +777,11 @@ export const openApiSpec = {
           seatsLeft: { type: 'integer' },
           seatsBooked: { type: 'integer' },
           mySeats: { type: 'integer', description: 'Seats you booked; 0 when you drive' },
+          refundStatus: {
+            type: 'string',
+            enum: ['', 'pending', 'processing', 'refunded', 'failed'],
+            description: 'On a cancelled ride you booked: where your refund stands',
+          },
           status: { type: 'string', enum: ['available', 'cancelled'] },
           driver: {
             type: 'object',
