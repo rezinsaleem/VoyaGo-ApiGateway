@@ -282,13 +282,25 @@ export default class rideController {
     }
   };
 
-  /** The caller gives up their seats on a ride; the Ride Service applies the refund policy. */
+  /**
+   * The caller gives up their seats on a ride; the Ride Service applies the
+   * refund policy and emails the driver, whose address only the User Service has.
+   */
   cancelBooking = async (req: Request, res: Response) => {
     try {
+      const { id } = req.params;
+      // Best-effort: without the driver's address the cancellation still goes ahead.
+      const ride = await findRide(id).catch(() => undefined);
+      const driver = ride ? await findUser(ride.riderId).catch(() => undefined) : undefined;
       const result = await grpcCall<{ message: string; reason?: string }>(
         RideService,
         'CancelBooking',
-        { id: req.params.id, passengerId: req.user!.userId },
+        {
+          id,
+          passengerId: req.user!.userId,
+          riderName: driver?.name ?? '',
+          riderEmail: driver?.email ?? '',
+        },
       );
       const status =
         result.message === 'success'

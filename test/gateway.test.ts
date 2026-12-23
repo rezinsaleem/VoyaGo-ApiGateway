@@ -272,6 +272,19 @@ describe('rides', () => {
     expect(fakes.ride.calls.find((c) => c.rpc === 'CancelBooking')?.request).toEqual({
       id: RIDE,
       passengerId: ALICE,
+      riderName: 'Dan',
+      riderEmail: 'd@x.io',
+    });
+
+    // The driver lookup is best-effort: the cancellation goes ahead without it.
+    fakes.user.handlers.GetUser = () => {
+      throw new Error('user service down');
+    };
+    fakes.ride.calls.length = 0;
+    const blind = await request(app).post(`/api/ride/cancelBooking/${RIDE}`).set(signedInAs(ALICE));
+    expect(blind.status).toBe(200);
+    expect(fakes.ride.calls.find((c) => c.rpc === 'CancelBooking')?.request).toMatchObject({
+      riderEmail: '',
     });
 
     const statusFor = async (reply: Record<string, string>) => {
